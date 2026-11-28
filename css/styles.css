@@ -392,7 +392,7 @@ details[open] summary { margin-bottom: 12px; }
 body.editing { overflow: hidden; }
 .editor {
   position: fixed;
-  inset: 0;
+  inset: var(--editor-top, 0) 0 0 0; /* starts below the site header so it stays usable */
   z-index: 10;
   overflow-y: auto;
   background: var(--bg);

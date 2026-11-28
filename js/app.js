@@ -917,8 +917,28 @@ function openEditor(target) {
   $('#layout-editor').hidden = false;
   $('#action-bar').hidden = true;
   document.body.classList.add('editing');
+  placeEditor();
   renderEditor();
 }
+
+// Keep the site header (home link, Settings, Sign out) visible above the editor.
+function placeEditor() {
+  if (!state.editor) return;
+  window.scrollTo(0, 0);
+  const bottom = document.querySelector('.topbar').getBoundingClientRect().bottom;
+  $('#layout-editor').style.setProperty('--editor-top', `${Math.max(0, bottom)}px`);
+}
+window.addEventListener('resize', placeEditor);
+
+// Leaving through the header with unsaved layout changes asks first.
+document.querySelector('.topbar').addEventListener('click', (e) => {
+  const ed = state.editor;
+  if (!ed?.dirty || !e.target.closest('a, button')) return;
+  if (!confirm('Leave without saving your layout changes?')) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
 
 function closeEditor(force = false) {
   if (!state.editor) return;
