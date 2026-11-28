@@ -99,10 +99,27 @@ service cloud.firestore {
         && after[old.candidate] == before.get(old.candidate, 0) - 1;
     }
 
-    // A tally may only change in the same write as this student's vote.
+    // A tally may only change in the same write as this student's vote (cast, or withdrawn).
     function voteInThisWrite(tripId, leg, busId) {
-      let v = getAfter(votePath(tripId, leg)).data;
-      return v.at == request.time && v.busId == busId;
+      let path = votePath(tripId, leg);
+      return existsAfter(path)
+        ? getAfter(path).data.at == request.time && getAfter(path).data.busId == busId
+        : exists(path) && get(path).data.busId == busId;
+    }
+
+    // After this write, is this student sitting on this bus? (students/{email}.seatKey = busId_seat)
+    function onBusAfter(tripId, busId) {
+      return existsAfter(studentPath(tripId))
+        && getAfter(studentPath(tripId)).data.seatKey.matches(busId + '_.*');
+    }
+
+    // Withdrawing a vote takes exactly that vote off the tally (if the tally still exists).
+    function tallyDropped(tripId, v) {
+      let path = tallyPath(tripId, v.busId, v.leg);
+      return !exists(path) || (
+        getAfter(path).data.counts.diff(get(path).data.counts).affectedKeys().hasOnly([v.candidate])
+        && getAfter(path).data.counts[v.candidate] == get(path).data.counts.get(v.candidate, 0) - 1
+      );
     }
 
     // admins/{email}: teachers. Only the master admin can add or remove them, and
@@ -161,10 +178,16 @@ service cloud.firestore {
 
       // votes/{leg}_{email} = { leg, busId, voter, voterSeat, candidate, candidateSeat, at }
       // Secret ballot: only the voter can read their vote (teachers can't, and nobody can list them).
-      // Teachers can delete votes to reset a DJ vote.
+      // Teachers can delete votes to reset a DJ vote. A student's vote is withdrawn (and taken off
+      // the tally) once they're no longer sitting on that bus.
       match /votes/{voteId} {
         allow get: if isSchoolUser() && (voteId == 'out_' + myEmail() || voteId == 'back_' + myEmail());
-        allow delete: if isAdmin();
+        allow delete: if isAdmin() || (
+          isSchoolUser()
+          && voteId == resource.data.leg + '_' + myEmail()
+          && !onBusAfter(tripId, resource.data.busId)
+          && tallyDropped(tripId, resource.data)
+        );
         allow create, update: if isSchoolUser()
           && request.resource.data.keys().hasOnly(
                ['leg', 'busId', 'voter', 'voterSeat', 'candidate', 'candidateSeat', 'at'])

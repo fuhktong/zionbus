@@ -290,6 +290,7 @@ button.tile:disabled { opacity: 1; }
 
 .toast {
   position: fixed;
+  z-index: 30; /* above the layout editor, so its messages and errors show */
   left: 50%;
   bottom: 90px;
   transform: translateX(-50%);

@@ -176,6 +176,27 @@ function takenOnBus(busId) {
   return Object.values(state.seats).filter((s) => s.busId === busId).length;
 }
 
+// A DJ vote only counts while the voter sits on that bus. When a student changes buses, gives up
+// their seat, or a teacher clears it, their own app takes the vote back off the tally.
+const withdrawing = new Set();
+function withdrawStaleVotes(attempt = 0) {
+  if (!state.seatsLoaded || !TRIP_ID) return;
+  const key = mySeatKey();
+  const myBus = key ? state.seats[key].busId : null;
+  for (const leg of ['out', 'back']) {
+    const vote = state.myVotes[leg];
+    if (!vote || vote.busId === myBus || withdrawing.has(leg)) continue;
+    withdrawing.add(leg);
+    store.withdrawVote(TRIP_ID, leg, state.user.email)
+      .catch((err) => {
+        // The seat change may not have reached the server yet; try again shortly.
+        console.error(err);
+        if (attempt < 3) setTimeout(() => withdrawStaleVotes(attempt + 1), 2000);
+      })
+      .finally(() => withdrawing.delete(leg));
+  }
+}
+
 function mySeatKey() {
   return Object.keys(state.seats).find((key) => state.seats[key].studentEmail === state.user?.email);
 }
@@ -226,7 +247,7 @@ store.onAuth(async (user) => {
   Object.assign(state, {
     user: null, admin: false, super: false, trips: [], admins: [], designs: [], designsLoaded: false,
     trip: null, tripLoaded: false, buses: [], busesLoaded: false, seats: {}, busId: null, busPicked: false, selected: null,
-    tallies: {}, myVotes: { out: null, back: null },
+    tallies: {}, myVotes: { out: null, back: null }, seatsLoaded: false,
   });
 
   if (!user) return showLogin();
@@ -315,9 +336,12 @@ function startTripView() {
   unsubscribers.push(store.watchMyVotes(TRIP_ID, state.user.email, (votes) => {
     state.myVotes = votes;
     render();
+    withdrawStaleVotes();
   }));
   unsubscribers.push(store.watchSeats(TRIP_ID, (seats) => {
     state.seats = seats;
+    state.seatsLoaded = true;
+    withdrawStaleVotes();
     if (state.selected && seats[state.selected]) {
       if (seats[state.selected].studentEmail !== state.user.email) {
         toast(`${seatLabel(state.selected)} was just taken.`);
@@ -669,7 +693,7 @@ function djLegHtml(leg, bus, riders, onThisBus) {
   const open = !!state.trip.djVoting?.[leg.id];
   const outDj = leg.id === 'back' ? tallyFor(bus.id, 'out').dj : null;
   const hasVotes = Object.values(counts).some((n) => n > 0);
-  const myVote = state.myVotes[leg.id];
+  const myVote = state.myVotes[leg.id]?.candidate;
   const me = state.user.email;
 
   let status;
@@ -904,7 +928,7 @@ $('#dj-legs').addEventListener('click', (e) => {
 
   if (btn.dataset.vote) {
     const candidate = btn.dataset.vote;
-    if (state.myVotes[leg] === candidate) return;
+    if (state.myVotes[leg]?.candidate === candidate) return;
     const candidateSeat = seatOf(candidate);
     run(async () => {
       await store.castVote(TRIP_ID, {
@@ -1388,6 +1412,13 @@ $('#editor-foot').addEventListener('click', (e) => {
 });
 
 $('#editor-cancel').addEventListener('click', () => closeEditor());
+
+$('#editor-name').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    $('#editor-save').click();
+  }
+});
 
 $('#editor-name').addEventListener('input', (e) => {
   state.editor.name = e.target.value;

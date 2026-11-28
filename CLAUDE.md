@@ -100,8 +100,10 @@ trips/{tripId}/tallies/{busId_leg}     // public live results; changed only toge
   (`back`). Students seated on the bus vote for another student on that bus; teachers open/close
   voting per leg in Teacher tools → DJ voting, then tap Make DJ. The rules check each vote against
   the voter's and candidate's seat docs and that the tally changed by exactly that vote.
-  Known gaps: a vote stays counted if the voter later loses their seat; a student who moved buses
-  after voting needs a teacher to reset that leg.
+  A vote only counts while the voter sits on that bus: when they change buses, give up their seat,
+  or a teacher clears it, their own app withdraws the vote (rules allow this only once they're off
+  that bus, and only with the matching tally drop). Known gap: this happens the next time that
+  student has the trip open.
 - School: Zion International School of Phnom Penh (always the full name). Google Workspace, email domain **`@zispp.org`**.
 - **Demo mode**: while `firebaseConfig.apiKey` in `js/config.js` is empty, or when the URL has
   `?demo`, the app uses

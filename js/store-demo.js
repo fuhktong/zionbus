@@ -295,7 +295,11 @@ export const watchTallies = (tripId, cb) => watch((all) => all.trips[tripId]?.ta
 
 export const watchMyVotes = (tripId, email, cb) => watch((all) => {
   const votes = all.trips[tripId]?.votes ?? {};
-  return { out: votes[`out_${email}`]?.candidate ?? null, back: votes[`back_${email}`]?.candidate ?? null };
+  const mine = (leg) => {
+    const vote = votes[`${leg}_${email}`];
+    return vote ? { candidate: vote.candidate, busId: vote.busId } : null;
+  };
+  return { out: mine('out'), back: mine('back') };
 }, cb);
 
 export async function castVote(tripId, { leg, busId, voterSeat, candidate, candidateSeat }, user) {
@@ -325,6 +329,17 @@ export async function castVote(tripId, { leg, busId, voterSeat, candidate, candi
   tally.counts[candidate] = (tally.counts[candidate] || 0) + 1;
   if (old) tally.counts[old.candidate] = (tally.counts[old.candidate] || 0) - 1;
   t.votes[voteId] = { leg, busId, voter: user.email, voterSeat, candidate, candidateSeat, at: Date.now() };
+  save(all);
+}
+
+export async function withdrawVote(tripId, leg, email) {
+  const all = load();
+  const t = getTrip(all, tripId);
+  const vote = t.votes?.[`${leg}_${email}`];
+  if (!vote) return;
+  const tally = t.tallies?.[`${vote.busId}_${leg}`];
+  if (tally?.counts) tally.counts[vote.candidate] = (tally.counts[vote.candidate] || 0) - 1;
+  delete t.votes[`${leg}_${email}`];
   save(all);
 }
 

@@ -238,7 +238,7 @@ export function watchTallies(tripId, cb) {
 export function watchMyVotes(tripId, email, cb) {
   const votes = { out: null, back: null };
   const unsubs = LEGS.map((leg) => onSnapshot(voteRef(tripId, leg, email), (snap) => {
-    votes[leg] = snap.exists() ? snap.data().candidate : null;
+    votes[leg] = snap.exists() ? { candidate: snap.data().candidate, busId: snap.data().busId } : null;
     cb({ ...votes });
   }, logError('watchMyVotes')));
   return () => unsubs.forEach((unsub) => unsub());
@@ -265,6 +265,24 @@ export async function castVote(tripId, { leg, busId, voterSeat, candidate, candi
     tx.set(vRef, {
       leg, busId, voter: user.email, voterSeat, candidate, candidateSeat, at: serverTimestamp(),
     });
+  });
+}
+
+// Takes back this student's vote for a leg (used once they're no longer on that bus).
+export async function withdrawVote(tripId, leg, email) {
+  const vRef = voteRef(tripId, leg, email);
+  await runTransaction(db, async (tx) => {
+    const vote = await tx.get(vRef);
+    if (!vote.exists()) return;
+    const { busId, candidate } = vote.data();
+    const tRef = tallyRef(tripId, busId, leg);
+    const tally = await tx.get(tRef);
+    if (tally.exists()) {
+      const counts = { ...(tally.data().counts || {}) };
+      counts[candidate] = (counts[candidate] || 0) - 1;
+      tx.update(tRef, { counts });
+    }
+    tx.delete(vRef);
   });
 }
 
