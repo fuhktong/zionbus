@@ -21,7 +21,7 @@
   <header class="topbar">
     <a class="brand" id="home-link" href="./">
       <img class="brand-seal" src="img/zispp-seal.png" alt="" width="40" height="40">
-      <span class="brand-text">ZionBus<small>Zion International School</small></span>
+      <span class="brand-text">ZionBus<small>Zion International School of Phnom Penh</small></span>
     </a>
     <div id="user-box" class="user-box" hidden>
       <span id="user-email"></span>
@@ -126,6 +126,13 @@
           <div id="seat-map" class="seat-map layout-grid"></div>
           <div class="bus-back">Back of bus</div>
         </div>
+
+        <section id="dj" class="card dj stack" hidden>
+          <h2>🎧 DJ vote <span id="dj-bus" class="muted"></span></h2>
+          <p class="hint">One student runs the bus music on the way there, and a different student on the
+            way home. Students on the bus vote. Votes are secret; totals update live.</p>
+          <div id="dj-legs" class="dj-legs"></div>
+        </section>
       </div>
 
       <section id="admin" class="card admin stack" hidden>
@@ -150,6 +157,13 @@
             <select id="add-bus-design" aria-label="Bus design for the new bus"></select>
             <button id="add-bus" type="button">+ Add bus</button>
           </div>
+        </details>
+
+        <details id="dj-settings">
+          <summary>DJ voting</summary>
+          <p class="hint">Open voting, then close it and tap <strong>Make DJ</strong> next to a student in the
+            DJ vote card above. Teachers see the totals, not who voted for whom.</p>
+          <div id="dj-admin" class="dj-admin"></div>
         </details>
 
         <details id="trip-settings">

@@ -28,6 +28,8 @@ const state = {
   busId: null,
   busPicked: false,
   selected: null,
+  tallies: {}, // DJ vote results: { busId_leg: { busId, leg, counts, dj?, djName? } }
+  myVotes: { out: null, back: null },
   busy: false,
   // Layout editor draft: { kind: 'bus' | 'design', busId, designId, name, layout, tool, sel, dirty }
   editor: null,
@@ -224,6 +226,7 @@ store.onAuth(async (user) => {
   Object.assign(state, {
     user: null, admin: false, super: false, trips: [], admins: [], designs: [], designsLoaded: false,
     trip: null, tripLoaded: false, buses: [], busesLoaded: false, seats: {}, busId: null, busPicked: false, selected: null,
+    tallies: {}, myVotes: { out: null, back: null },
   });
 
   if (!user) return showLogin();
@@ -303,6 +306,14 @@ function startTripView() {
   unsubscribers.push(store.watchBuses(TRIP_ID, (buses) => {
     state.busesLoaded = true;
     state.buses = buses.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
+    render();
+  }));
+  unsubscribers.push(store.watchTallies(TRIP_ID, (tallies) => {
+    state.tallies = tallies;
+    render();
+  }));
+  unsubscribers.push(store.watchMyVotes(TRIP_ID, state.user.email, (votes) => {
+    state.myVotes = votes;
     render();
   }));
   unsubscribers.push(store.watchSeats(TRIP_ID, (seats) => {
@@ -467,6 +478,7 @@ function renderTrip() {
   pickBus();
   renderBusTabs();
   renderSeatMap();
+  renderDj();
   renderActionBar();
   renderAdmin();
   if (state.editor) $('#editor-save').disabled = state.busy;
@@ -622,11 +634,108 @@ function renderAdmin() {
     addSelect.innerHTML = designOptions() || '<option value="">Standard 2 + 2</option>';
     if (chosen) addSelect.value = chosen;
   }
+  renderDjAdmin();
   if (!$('#trip-form').contains(document.activeElement)) {
     const form = $('#trip-form').elements;
     form.name.value = trip.name;
     form.date.value = trip.date || '';
   }
+}
+
+// ---- DJ vote ----
+
+const LEGS = [{ id: 'out', name: 'Way there' }, { id: 'back', name: 'Way home' }];
+
+function tallyFor(busId, leg) {
+  return state.tallies[`${busId}_${leg}`] || {};
+}
+
+function renderDj() {
+  const bus = findBus(state.busId);
+  $('#dj').hidden = !bus;
+  if (!bus) return;
+  $('#dj-bus').textContent = state.buses.length > 1 ? `· ${bus.name}` : '';
+  const mine = mySeatKey();
+  const onThisBus = !!mine && state.seats[mine].busId === bus.id;
+  const riders = Object.entries(state.seats)
+    .filter(([, s]) => s.busId === bus.id)
+    .map(([key, s]) => ({ key, email: s.studentEmail, name: s.studentName }));
+  $('#dj-legs').innerHTML = LEGS.map((leg) => djLegHtml(leg, bus, riders, onThisBus)).join('');
+}
+
+function djLegHtml(leg, bus, riders, onThisBus) {
+  const tally = tallyFor(bus.id, leg.id);
+  const counts = tally.counts || {};
+  const open = !!state.trip.djVoting?.[leg.id];
+  const outDj = leg.id === 'back' ? tallyFor(bus.id, 'out').dj : null;
+  const hasVotes = Object.values(counts).some((n) => n > 0);
+  const myVote = state.myVotes[leg.id];
+  const me = state.user.email;
+
+  let status;
+  if (tally.dj) {
+    status = `<p class="dj-winner">🎧 DJ: <strong>${escapeHtml(tally.djName || tally.dj)}</strong>${tally.dj === me ? ' — that’s you!' : ''}</p>`;
+  } else if (open) {
+    status = `<p class="status open">Voting is open</p>`;
+  } else {
+    status = `<p class="muted">${hasVotes ? 'Voting is closed. Your teacher will announce the DJ.' : 'Voting hasn’t opened yet.'}</p>`;
+  }
+
+  const showList = open || state.admin || (!tally.dj && hasVotes);
+  const canVote = open && onThisBus && !tally.dj;
+  let note = '';
+  if (open && !tally.dj && !state.admin) {
+    note = onThisBus
+      ? (myVote ? 'You can change your vote while voting is open.' : 'Tap <strong>Vote</strong> next to the student you want.')
+      : 'Only students sitting on this bus can vote.';
+  }
+  if (outDj && showList) {
+    note += ` ${escapeHtml(tallyFor(bus.id, 'out').djName || 'The DJ on the way there')} can’t also be DJ on the way home.`;
+  }
+
+  const candidates = riders
+    .filter((r) => r.email !== outDj)
+    .map((r) => ({ ...r, votes: Math.max(0, counts[r.email] || 0) }))
+    .sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
+  const top = Math.max(1, ...candidates.map((c) => c.votes));
+
+  const rows = candidates.map((c) => {
+    const voted = myVote === c.email;
+    const isDj = tally.dj === c.email;
+    return `<li class="dj-row ${voted ? 'voted' : ''} ${isDj ? 'is-dj' : ''}">
+        <span class="dj-name">${isDj ? '🎧 ' : ''}${escapeHtml(c.name)}${c.email === me ? ' <span class="muted">(you)</span>' : ''}</span>
+        <span class="dj-bar" aria-hidden="true"><span style="width:${(c.votes / top) * 100}%"></span></span>
+        <span class="dj-count" aria-label="${plural(c.votes, 'vote')}">${c.votes}</span>
+        <span class="dj-actions">
+        ${canVote && c.email !== me ? `<button type="button" class="${voted ? 'primary' : ''}"
+            data-vote="${escapeHtml(c.email)}" data-leg="${leg.id}" ${state.busy ? 'disabled' : ''}>${voted ? 'Your vote ✓' : 'Vote'}</button>` : ''}
+        ${state.admin ? `<button type="button" class="${isDj ? 'danger-button' : ''}"
+            data-make-dj="${escapeHtml(c.email)}" data-leg="${leg.id}" ${state.busy ? 'disabled' : ''}>${isDj ? 'Remove DJ' : 'Make DJ'}</button>` : ''}
+        </span>
+      </li>`;
+  }).join('');
+
+  return `<div class="dj-leg">
+      <h3>${leg.name}</h3>
+      ${status}
+      ${note ? `<p class="hint">${note.trim()}</p>` : ''}
+      ${showList ? (rows ? `<ul class="dj-list">${rows}</ul>` : '<p class="muted">No students on this bus yet.</p>') : ''}
+    </div>`;
+}
+
+function renderDjAdmin() {
+  $('#dj-admin').innerHTML = LEGS.map((leg) => {
+    const open = !!state.trip.djVoting?.[leg.id];
+    const djs = state.buses.map((b) => tallyFor(b.id, leg.id).djName).filter(Boolean).length;
+    return `<div class="dj-admin-row">
+        <span><strong>${leg.name}</strong>
+          <span class="muted">${open ? 'voting open' : 'voting closed'} · ${djs} of ${state.buses.length} ${state.buses.length === 1 ? 'bus has' : 'buses have'} a DJ</span></span>
+        <span class="admin-actions">
+          <button type="button" class="${open ? '' : 'primary'}" data-dj-toggle="${leg.id}" ${state.busy ? 'disabled' : ''}>${open ? 'Close voting' : 'Open voting'}</button>
+          <button type="button" class="danger-button" data-dj-reset="${leg.id}" ${state.busy ? 'disabled' : ''}>Reset votes</button>
+        </span>
+      </div>`;
+  }).join('');
 }
 
 function designOptions() {
@@ -783,6 +892,58 @@ $('#action-buttons').addEventListener('click', (e) => {
     if (confirm('Give up your seat? Someone else may take it.')) {
       run(() => store.releaseSeat(TRIP_ID, state.user));
     }
+  }
+});
+
+$('#dj-legs').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  const leg = btn.dataset.leg;
+  const bus = findBus(state.busId);
+  const seatOf = (email) => Object.keys(state.seats).find((k) => state.seats[k].studentEmail === email);
+
+  if (btn.dataset.vote) {
+    const candidate = btn.dataset.vote;
+    if (state.myVotes[leg] === candidate) return;
+    const candidateSeat = seatOf(candidate);
+    run(async () => {
+      await store.castVote(TRIP_ID, {
+        leg, busId: bus.id, voterSeat: mySeatKey(), candidate, candidateSeat,
+      }, state.user);
+      toast(`Vote saved for ${state.seats[candidateSeat]?.studentName}.`);
+    });
+  } else if (btn.dataset.makeDj) {
+    const email = btn.dataset.makeDj;
+    const name = state.seats[seatOf(email)]?.studentName || email;
+    const legName = LEGS.find((l) => l.id === leg).name.toLowerCase();
+    if (tallyFor(bus.id, leg).dj === email) {
+      return run(() => store.setDj(TRIP_ID, bus.id, leg, null));
+    }
+    const other = leg === 'out' ? 'back' : 'out';
+    if (tallyFor(bus.id, other).dj === email) {
+      return toast(`${name} is already the DJ the other way. Pick a different student.`);
+    }
+    run(async () => {
+      await store.setDj(TRIP_ID, bus.id, leg, email, name);
+      toast(`${name} is the ${bus.name} DJ on the ${legName}.`);
+    });
+  }
+});
+
+$('#dj-admin').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  const leg = btn.dataset.djToggle || btn.dataset.djReset;
+  const legName = LEGS.find((l) => l.id === leg)?.name.toLowerCase();
+  if (btn.dataset.djToggle) {
+    run(() => store.setDjVoting(TRIP_ID, leg, !state.trip.djVoting?.[leg]));
+  } else if (btn.dataset.djReset
+      && confirm(`Reset the DJ vote for the ${legName} on every bus? All votes and DJs for the ${legName} are removed.`)) {
+    const emails = Object.values(state.seats).map((s) => s.studentEmail);
+    run(async () => {
+      await store.resetDjVotes(TRIP_ID, leg, emails);
+      toast('DJ votes reset.');
+    });
   }
 });
 

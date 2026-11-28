@@ -549,3 +549,37 @@ body.editing { overflow: hidden; }
 
 .editor-name { flex: 1; min-width: 160px; max-width: 320px; font-weight: 600; }
 #add-bus-design { flex: 1; min-width: 0; }
+
+/* ---- DJ vote ---- */
+
+.dj { margin-top: 20px; }
+.dj h2 .muted { font-weight: 500; }
+.dj-legs { display: grid; gap: 16px; }
+.dj-leg { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.dj-leg h3 { margin: 0 0 4px; font-size: 1rem; color: var(--heading); }
+.dj-leg .status { margin: 0 0 6px; }
+.dj-winner { margin: 4px 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--gold); color: #1a2742; }
+.dj-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+.dj-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(40px, 30%) 2ch auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.dj-row.voted { border: 2px solid var(--primary); }
+.dj-row.is-dj { border: 2px solid var(--gold); }
+.dj-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dj-bar { height: 8px; border-radius: 4px; background: var(--border-soft); overflow: hidden; }
+.dj-bar span { display: block; height: 100%; background: var(--primary); transition: width 0.3s; }
+.dj-count { font-weight: 700; text-align: right; }
+.dj-actions { display: flex; justify-content: flex-end; gap: 6px; min-width: 6.6rem; }
+.dj-actions:empty { min-width: 0; }
+.dj-row button { padding: 6px 10px; font-size: 0.85rem; white-space: nowrap; }
+.dj-admin { display: grid; gap: 10px; }
+.dj-admin-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.dj-admin-row > span:first-child { display: grid; }
+.dj-admin .admin-actions { margin: 0; }

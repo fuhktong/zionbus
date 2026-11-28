@@ -52,6 +52,59 @@ service cloud.firestore {
         : seat.matches('[1-9][0-9]?[A-F]');
     }
 
+    // ---- DJ voting ----
+
+    function djOpen(tripId, leg) {
+      return get(/databases/$(database)/documents/trips/$(tripId)).data
+        .get('djVoting', {}).get(leg, false) == true;
+    }
+
+    function votePath(tripId, leg) {
+      return /databases/$(database)/documents/trips/$(tripId)/votes/$(leg + '_' + myEmail());
+    }
+
+    function tallyPath(tripId, busId, leg) {
+      return /databases/$(database)/documents/trips/$(tripId)/tallies/$(busId + '_' + leg);
+    }
+
+    // The seat doc proves this student is sitting on this bus.
+    function seatHolds(tripId, seatKey, email, busId) {
+      let seat = get(seatPath(tripId, seatKey)).data;
+      return seat.studentEmail == email && seat.busId == busId;
+    }
+
+    // The DJ on the way there can't also be the DJ on the way home.
+    function notOutDj(tripId, busId, leg, candidate) {
+      return leg == 'out'
+        || !exists(tallyPath(tripId, busId, 'out'))
+        || get(tallyPath(tripId, busId, 'out')).data.get('dj', '') != candidate;
+    }
+
+    // The tally must change by exactly this vote: +1 for the new choice, -1 for the old one.
+    function tallyMatches(tripId, v) {
+      let path = tallyPath(tripId, v.busId, v.leg);
+      let before = exists(path) ? get(path).data.get('counts', {}) : {};
+      let after = getAfter(path).data.counts;
+      return exists(votePath(tripId, v.leg))
+        ? voteChangeOk(before, after, get(votePath(tripId, v.leg)).data, v)
+        : after.diff(before).affectedKeys().hasOnly([v.candidate])
+          && after[v.candidate] == before.get(v.candidate, 0) + 1;
+    }
+
+    function voteChangeOk(before, after, old, v) {
+      return old.busId == v.busId
+        && old.candidate != v.candidate
+        && after.diff(before).affectedKeys().hasOnly([v.candidate, old.candidate])
+        && after[v.candidate] == before.get(v.candidate, 0) + 1
+        && after[old.candidate] == before.get(old.candidate, 0) - 1;
+    }
+
+    // A tally may only change in the same write as this student's vote.
+    function voteInThisWrite(tripId, leg, busId) {
+      let v = getAfter(votePath(tripId, leg)).data;
+      return v.at == request.time && v.busId == busId;
+    }
+
     // admins/{email}: teachers. Only the master admin can add or remove them, and
     // nobody can make an account a master admin from the app.
     match /admins/{email} {
@@ -104,6 +157,43 @@ service cloud.firestore {
           && tripIsOpen(tripId)
           && resource.data.studentEmail == myEmail()
         );
+      }
+
+      // votes/{leg}_{email} = { leg, busId, voter, voterSeat, candidate, candidateSeat, at }
+      // Secret ballot: only the voter can read their vote (teachers can't, and nobody can list them).
+      // Teachers can delete votes to reset a DJ vote.
+      match /votes/{voteId} {
+        allow get: if isSchoolUser() && (voteId == 'out_' + myEmail() || voteId == 'back_' + myEmail());
+        allow delete: if isAdmin();
+        allow create, update: if isSchoolUser()
+          && request.resource.data.keys().hasOnly(
+               ['leg', 'busId', 'voter', 'voterSeat', 'candidate', 'candidateSeat', 'at'])
+          && request.resource.data.leg in ['out', 'back']
+          && voteId == request.resource.data.leg + '_' + myEmail()
+          && request.resource.data.voter == myEmail()
+          && request.resource.data.candidate != myEmail()
+          && request.resource.data.at == request.time
+          && djOpen(tripId, request.resource.data.leg)
+          && seatHolds(tripId, request.resource.data.voterSeat, myEmail(), request.resource.data.busId)
+          && seatHolds(tripId, request.resource.data.candidateSeat, request.resource.data.candidate,
+                       request.resource.data.busId)
+          && notOutDj(tripId, request.resource.data.busId, request.resource.data.leg,
+                      request.resource.data.candidate)
+          && tallyMatches(tripId, request.resource.data);
+      }
+
+      // tallies/{busId}_{leg} = { busId, leg, counts: { email: n }, dj?, djName? }: live results.
+      // Students change counts only together with their own vote; teachers set the DJ.
+      match /tallies/{tallyId} {
+        allow read: if isSchoolUser();
+        allow write: if isAdmin();
+        allow create: if isSchoolUser()
+          && request.resource.data.keys().hasOnly(['busId', 'leg', 'counts'])
+          && tallyId == request.resource.data.busId + '_' + request.resource.data.leg
+          && voteInThisWrite(tripId, request.resource.data.leg, request.resource.data.busId);
+        allow update: if isSchoolUser()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['counts'])
+          && voteInThisWrite(tripId, resource.data.leg, resource.data.busId);
       }
 
       // students/{email} = { seatKey }. Guarantees one seat per student per trip.

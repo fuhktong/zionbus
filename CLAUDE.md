@@ -37,7 +37,8 @@ busDesigns/{designId}                  // saved bus layouts (Settings → Bus de
   name, layout, seatIds, updatedBy, updatedAt
 
 trips/{tripId}                         // tripId = slug + random suffix, e.g. "zoo-visit-x7k2"
-  name, date, isOpen (bool), createdBy, createdAt
+  name, date, isOpen (bool), createdBy, createdAt,
+  djVoting?: { out: bool, back: bool }  // DJ voting open per leg (way there / way home)
 
 trips/{tripId}/buses/{busId}            // layout format: see js/layout.js
   name, order,
@@ -52,6 +53,12 @@ trips/{tripId}/seats/{busId_seat}      // e.g. "aB3xY9_5C"; seat = the cell id (
 
 trips/{tripId}/students/{email}        // one doc per student = one seat per student per trip
   seatKey
+
+trips/{tripId}/votes/{leg_email}       // secret DJ ballot: only the voter can read it; nobody can list
+  leg, busId, voter, voterSeat, candidate, candidateSeat, at (server time)
+
+trips/{tripId}/tallies/{busId_leg}     // public live results; changed only together with a vote
+  busId, leg, counts: { email: n }, dj?, djName?   // dj/djName set by a teacher
 ```
 
 ## Key rules
@@ -89,9 +96,13 @@ trips/{tripId}/students/{email}        // one doc per student = one seat per stu
   design, or tweak one bus's layout with the same editor.
 - Seat names like "5C" are automatic from position (custom labels override), so they can change
   when a layout is edited; the seat id a student holds does not.
-- Next planned: DJ voting per bus (outbound and return, different students), secret ballot with
-  live results.
-- School: Google Workspace, email domain **`@zispp.org`**.
+- DJ voting: per bus, one DJ for the way there (leg `out`) and a different one for the way home
+  (`back`). Students seated on the bus vote for another student on that bus; teachers open/close
+  voting per leg in Teacher tools → DJ voting, then tap Make DJ. The rules check each vote against
+  the voter's and candidate's seat docs and that the tally changed by exactly that vote.
+  Known gaps: a vote stays counted if the voter later loses their seat; a student who moved buses
+  after voting needs a teacher to reset that leg.
+- School: Zion International School of Phnom Penh (always the full name). Google Workspace, email domain **`@zispp.org`**.
 - **Demo mode**: while `firebaseConfig.apiKey` in `js/config.js` is empty, or when the URL has
   `?demo`, the app uses
   `js/store-demo.js` (browser localStorage) instead of Firebase. Both stores export the same

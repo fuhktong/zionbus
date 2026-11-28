@@ -5,7 +5,7 @@
 import { SCHOOL_DOMAIN, DEMO_SUPER_ADMIN } from './config.js';
 import { standardLayout, sideFacingLayout, busDataFor } from './layout.js';
 
-const DATA_KEY = 'zionbus-demo-v4';
+const DATA_KEY = 'zionbus-demo-v5';
 const USER_KEY = 'zionbus-demo-user';
 
 const SAMPLE_STUDENTS = [
@@ -30,6 +30,23 @@ function nameFromEmail(email) {
     .map((part) => part[0].toUpperCase() + part.slice(1)).join(' ');
 }
 
+// A few DJ votes on Bus 1 so the live results have something to show.
+function sampleVotes(seats) {
+  const votes = {};
+  const counts = {};
+  const keyOf = (name) => Object.keys(seats).find((k) => seats[k].studentName === name);
+  for (const [voter, candidate] of [['Mia Johnson', 'Liam Chen'], ['Ethan Brown', 'Liam Chen'], ['Emma Lee', 'Sofia Garcia']]) {
+    const v = seats[keyOf(voter)];
+    const c = seats[keyOf(candidate)];
+    votes[`out_${v.studentEmail}`] = {
+      leg: 'out', busId: 'bus1', voter: v.studentEmail, voterSeat: keyOf(voter),
+      candidate: c.studentEmail, candidateSeat: keyOf(candidate), at: 0,
+    };
+    counts[c.studentEmail] = (counts[c.studentEmail] || 0) + 1;
+  }
+  return { votes, tallies: { bus1_out: { busId: 'bus1', leg: 'out', counts } } };
+}
+
 function seed() {
   const in2Weeks = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
   const seats = {};
@@ -50,12 +67,13 @@ function seed() {
     admins: { [DEMO_SUPER_ADMIN]: { super: true }, [`ms.lee@${SCHOOL_DOMAIN}`]: {} },
     trips: {
       'science-museum-demo': {
-        trip: { name: 'Science Museum (demo)', date: in2Weeks, isOpen: true },
+        trip: { name: 'Science Museum (demo)', date: in2Weeks, isOpen: true, djVoting: { out: true } },
         buses: {
           bus1: { name: 'Bus 1', ...busDataFor(bus1), staff: { '1A': 'Ms. Lee' }, order: 1 },
           bus2: { name: 'Bus 2', ...busDataFor(standardLayout(8, 4)), order: 2 },
         },
         seats,
+        ...sampleVotes(seats),
       },
     },
   };
@@ -268,6 +286,70 @@ export async function releaseSeat(tripId, user) {
 export async function clearSeat(tripId, seatKey) {
   const all = load();
   delete getTrip(all, tripId).seats[seatKey];
+  save(all);
+}
+
+// ---- DJ voting (see store-firebase.js) ----
+
+export const watchTallies = (tripId, cb) => watch((all) => all.trips[tripId]?.tallies ?? {}, cb);
+
+export const watchMyVotes = (tripId, email, cb) => watch((all) => {
+  const votes = all.trips[tripId]?.votes ?? {};
+  return { out: votes[`out_${email}`]?.candidate ?? null, back: votes[`back_${email}`]?.candidate ?? null };
+}, cb);
+
+export async function castVote(tripId, { leg, busId, voterSeat, candidate, candidateSeat }, user) {
+  const all = load();
+  const t = getTrip(all, tripId);
+  if (!t.trip.djVoting?.[leg]) throw new Error('DJ voting is closed.');
+  if (t.seats[voterSeat]?.studentEmail !== user.email || t.seats[voterSeat]?.busId !== busId) {
+    throw new Error('Only students on this bus can vote.');
+  }
+  if (t.seats[candidateSeat]?.studentEmail !== candidate || t.seats[candidateSeat]?.busId !== busId) {
+    throw new Error('That student isn’t on this bus anymore.');
+  }
+  if (candidate === user.email) throw new Error('You can’t vote for yourself.');
+  t.tallies ??= {};
+  t.votes ??= {};
+  if (leg === 'back' && t.tallies[`${busId}_out`]?.dj === candidate) {
+    throw new Error('That student is already the DJ on the way there.');
+  }
+  const voteId = `${leg}_${user.email}`;
+  const old = t.votes[voteId];
+  if (old?.candidate === candidate) return;
+  if (old && old.busId !== busId) {
+    throw new Error('You already voted on another bus. Ask a teacher to reset the DJ vote.');
+  }
+  const tally = (t.tallies[`${busId}_${leg}`] ??= { busId, leg, counts: {} });
+  tally.counts ??= {};
+  tally.counts[candidate] = (tally.counts[candidate] || 0) + 1;
+  if (old) tally.counts[old.candidate] = (tally.counts[old.candidate] || 0) - 1;
+  t.votes[voteId] = { leg, busId, voter: user.email, voterSeat, candidate, candidateSeat, at: Date.now() };
+  save(all);
+}
+
+export async function setDjVoting(tripId, leg, open) {
+  const all = load();
+  const t = getTrip(all, tripId);
+  t.trip.djVoting = { ...t.trip.djVoting, [leg]: open };
+  save(all);
+}
+
+export async function setDj(tripId, busId, leg, email, name) {
+  const all = load();
+  const t = getTrip(all, tripId);
+  t.tallies ??= {};
+  const tally = (t.tallies[`${busId}_${leg}`] ??= { busId, leg, counts: {} });
+  if (email) Object.assign(tally, { dj: email, djName: name });
+  else { delete tally.dj; delete tally.djName; }
+  save(all);
+}
+
+export async function resetDjVotes(tripId, leg) {
+  const all = load();
+  const t = getTrip(all, tripId);
+  for (const [id, tally] of Object.entries(t.tallies ?? {})) if (tally.leg === leg) delete t.tallies[id];
+  for (const [id, vote] of Object.entries(t.votes ?? {})) if (vote.leg === leg) delete t.votes[id];
   save(all);
 }
 

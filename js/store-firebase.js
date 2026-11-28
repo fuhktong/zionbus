@@ -7,7 +7,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   getFirestore, doc, collection, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot,
-  runTransaction, writeBatch, query, where, deleteField,
+  runTransaction, writeBatch, query, where, deleteField, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig, SCHOOL_DOMAIN } from './config.js';
 
@@ -23,6 +23,10 @@ const seatsCol = (tripId) => collection(db, 'trips', tripId, 'seats');
 const studentsCol = (tripId) => collection(db, 'trips', tripId, 'students');
 const seatRef = (tripId, seatKey) => doc(seatsCol(tripId), seatKey);
 const studentRef = (tripId, email) => doc(studentsCol(tripId), email);
+const talliesCol = (tripId) => collection(db, 'trips', tripId, 'tallies');
+const tallyRef = (tripId, busId, leg) => doc(talliesCol(tripId), `${busId}_${leg}`);
+const voteRef = (tripId, leg, email) => doc(db, 'trips', tripId, 'votes', `${leg}_${email}`);
+const LEGS = ['out', 'back'];
 
 const toList = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 const logError = (name) => (err) => console.error(name, err);
@@ -95,7 +99,11 @@ export async function saveTrip(tripId, data) {
 
 export async function deleteTrip(tripId) {
   const batch = writeBatch(db);
-  for (const col of [seatsCol, studentsCol, busesCol]) {
+  // Votes are secret, so they can't be listed: delete each student's by id.
+  (await getDocs(studentsCol(tripId))).forEach((d) => {
+    LEGS.forEach((leg) => batch.delete(voteRef(tripId, leg, d.id)));
+  });
+  for (const col of [seatsCol, studentsCol, busesCol, talliesCol]) {
     (await getDocs(col(tripId))).forEach((d) => batch.delete(d.ref));
   }
   batch.delete(tripRef(tripId));
@@ -211,6 +219,72 @@ export async function clearSeat(tripId, seatKey) {
     tx.delete(seatRef(tripId, seatKey));
     tx.delete(studentRef(tripId, seat.data().studentEmail));
   });
+}
+
+// ---- DJ voting ----
+// Each student's vote is a private doc (votes/{leg}_{email}) that only they can read.
+// tallies/{busId}_{leg} = { busId, leg, counts: { email: votes }, dj?, djName? } is public: the live
+// results. A vote and its tally change are written together, and the rules check they match.
+
+export function watchTallies(tripId, cb) {
+  return onSnapshot(talliesCol(tripId), (snap) => {
+    const tallies = {};
+    snap.forEach((d) => { tallies[d.id] = d.data(); });
+    cb(tallies);
+  }, logError('watchTallies'));
+}
+
+// cb({ out: candidateEmail | null, back: candidateEmail | null })
+export function watchMyVotes(tripId, email, cb) {
+  const votes = { out: null, back: null };
+  const unsubs = LEGS.map((leg) => onSnapshot(voteRef(tripId, leg, email), (snap) => {
+    votes[leg] = snap.exists() ? snap.data().candidate : null;
+    cb({ ...votes });
+  }, logError('watchMyVotes')));
+  return () => unsubs.forEach((unsub) => unsub());
+}
+
+export async function castVote(tripId, { leg, busId, voterSeat, candidate, candidateSeat }, user) {
+  const tRef = tallyRef(tripId, busId, leg);
+  const vRef = voteRef(tripId, leg, user.email);
+  await runTransaction(db, async (tx) => {
+    const trip = await tx.get(tripRef(tripId));
+    const vote = await tx.get(vRef);
+    const tally = await tx.get(tRef);
+    if (!trip.data()?.djVoting?.[leg]) throw new Error('DJ voting is closed.');
+    const old = vote.exists() ? vote.data() : null;
+    if (old?.candidate === candidate) return;
+    if (old && old.busId !== busId) {
+      throw new Error('You already voted on another bus. Ask a teacher to reset the DJ vote.');
+    }
+    const counts = { ...(tally.data()?.counts || {}) };
+    counts[candidate] = (counts[candidate] || 0) + 1;
+    if (old) counts[old.candidate] = (counts[old.candidate] || 0) - 1;
+    if (tally.exists()) tx.update(tRef, { counts });
+    else tx.set(tRef, { busId, leg, counts });
+    tx.set(vRef, {
+      leg, busId, voter: user.email, voterSeat, candidate, candidateSeat, at: serverTimestamp(),
+    });
+  });
+}
+
+export async function setDjVoting(tripId, leg, open) {
+  await updateDoc(tripRef(tripId), { [`djVoting.${leg}`]: open });
+}
+
+// Teachers announce the DJ. email = null removes it.
+export async function setDj(tripId, busId, leg, email, name) {
+  await setDoc(tallyRef(tripId, busId, leg), email
+    ? { busId, leg, dj: email, djName: name }
+    : { busId, leg, dj: deleteField(), djName: deleteField() }, { merge: true });
+}
+
+// Clears one leg's votes and results on every bus. `emails` = every student who may have voted.
+export async function resetDjVotes(tripId, leg, emails) {
+  const batch = writeBatch(db);
+  (await getDocs(query(talliesCol(tripId), where('leg', '==', leg)))).forEach((d) => batch.delete(d.ref));
+  emails.forEach((email) => batch.delete(voteRef(tripId, leg, email)));
+  await batch.commit();
 }
 
 export function resetDemo() {}
