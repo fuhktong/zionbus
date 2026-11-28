@@ -44,9 +44,10 @@ function escapeHtml(text) {
 function formatDate(isoDate, style = 'long') {
   if (!isoDate) return '';
   const [y, m, d] = isoDate.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, style === 'long'
-    ? { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }
-    : { weekday: 'short', month: 'short', day: 'numeric' });
+  // Day month year everywhere ("Saturday, 12 December 2026"), whatever the browser's region.
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', style === 'long'
+    ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }
+    : { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 function todayIso() {

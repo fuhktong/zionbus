@@ -7,19 +7,24 @@
   --muted: #475467;
   --border: #98a2b3;
   --border-soft: #c5ccd8;
-  --primary: #1849a9;
+  /* School colours from zispp.org: navy, gold, and a pale blue. */
+  --navy: #163269;
+  --navy-deep: #1a2742;
+  --heading: #163269;
+  --gold: #ffb606;
+  --primary: #163269;
   --primary-text: #ffffff;
-  --focus: #f59e0b;
-  --available: #dbe8fd;
-  --available-border: #2f6fd6;
+  --focus: #ffb606;
+  --available: #d4e1fa;
+  --available-border: #163269;
   --taken: #c4cad4;
   --taken-text: #3f4856;
   --mine: #12804a;
-  --selected: #d97706;
+  --selected: #e09b00;
   --danger: #b42318;
   --open: #12804a;
   --closed: #b42318;
-  --bus: #f5c000;
+  --bus: #ffb606;
   --teacher: #6b2fbf;
   --teacher-bg: #ece1fb;
   --fixed: #344054;
@@ -36,10 +41,11 @@
     --muted: #b9c2d0;
     --border: #5b6780;
     --border-soft: #3a4558;
-    --primary: #6fa3ff;
+    --heading: #f2f4f7;
+    --primary: #8fb3ff;
     --primary-text: #0b0f16;
-    --available: #1d3a66;
-    --available-border: #6fa3ff;
+    --available: #1d3566;
+    --available-border: #8fb3ff;
     --taken: #3a4352;
     --taken-text: #c3cad6;
     --mine: #2fbf71;
@@ -47,7 +53,7 @@
     --danger: #ff6b5e;
     --open: #3ccf80;
     --closed: #ff6b5e;
-    --bus: #e0b000;
+    --bus: #ffb606;
     --teacher: #c9a4ff;
     --teacher-bg: #3a2a5c;
     --fixed: #d0d5dd;
@@ -59,7 +65,7 @@
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: Poppins, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
   line-height: 1.45;
@@ -74,8 +80,8 @@ main {
   padding: 16px;
 }
 
-h1 { font-size: 1.5rem; margin: 0 0 4px; }
-h2 { font-size: 1.15rem; margin: 0 0 8px; }
+h1 { font-size: 1.5rem; font-weight: 700; margin: 0 0 4px; color: var(--heading); }
+h2 { font-size: 1.15rem; font-weight: 600; margin: 0 0 8px; color: var(--heading); }
 .muted { color: var(--muted); }
 .error { color: var(--danger); }
 
@@ -136,12 +142,20 @@ input, select {
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border-soft);
+  background: var(--navy);
+  color: #ffffff;
+  border-bottom: 4px solid var(--gold);
   box-shadow: var(--shadow);
 }
-.brand { font-weight: 800; font-size: 1.2rem; color: inherit; text-decoration: none; }
-.brand::before { content: "🚌 "; }
+.brand { display: flex; align-items: center; gap: 10px; color: #ffffff; text-decoration: none; }
+.brand-seal { width: 40px; height: 40px; border-radius: 50%; background: #ffffff; padding: 2px; flex-shrink: 0; }
+.brand-text { display: grid; font-weight: 700; font-size: 1.2rem; line-height: 1.1; }
+.brand-text small { font-weight: 500; font-size: 0.68rem; color: var(--gold); letter-spacing: 0.02em; }
+.topbar .user-box { color: #dbe3f2; }
+.topbar .link-button { color: #ffffff; }
+.topbar .link-button:hover { color: var(--gold); }
+.login-logo { display: block; width: min(284px, 100%); height: auto; margin: 0 auto 16px;
+  padding: 8px; border-radius: 8px; background: #ffffff; }
 .user-box { font-size: 0.9rem; color: var(--muted); overflow-wrap: anywhere; text-align: right; }
 .user-box a.link-button { display: inline-block; font-weight: 600; }
 

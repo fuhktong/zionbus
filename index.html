@@ -4,7 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ZionBus — Pick Your Seat</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚌</text></svg>">
+  <link rel="icon" type="image/png" href="img/zispp-seal.png">
+  <link rel="apple-touch-icon" href="img/zispp-seal.png">
+  <meta name="theme-color" content="#163269">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -14,7 +19,10 @@
   </div>
 
   <header class="topbar">
-    <a class="brand" id="home-link" href="./">ZionBus</a>
+    <a class="brand" id="home-link" href="./">
+      <img class="brand-seal" src="img/zispp-seal.png" alt="" width="40" height="40">
+      <span class="brand-text">ZionBus<small>Zion International School</small></span>
+    </a>
     <div id="user-box" class="user-box" hidden>
       <span id="user-email"></span>
       <a id="settings-link" class="link-button" href="./?settings" hidden>Settings</a>
@@ -24,6 +32,7 @@
 
   <main>
     <section id="login" class="card login" hidden>
+      <img class="login-logo" src="img/zispp-logo-wide.png" alt="Zion International School of Phnom Penh" width="284" height="73">
       <h1>Pick your bus seat</h1>
       <p>Sign in with your school account to choose your seat for a field trip.</p>
 
