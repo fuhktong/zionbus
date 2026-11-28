@@ -17,6 +17,7 @@ const db = getFirestore(app);
 
 const adminRef = (email) => doc(db, 'admins', email);
 const tripRef = (tripId) => doc(db, 'trips', tripId);
+const designsCol = collection(db, 'busDesigns');
 const busesCol = (tripId) => collection(db, 'trips', tripId, 'buses');
 const seatsCol = (tripId) => collection(db, 'trips', tripId, 'seats');
 const studentsCol = (tripId) => collection(db, 'trips', tripId, 'students');
@@ -80,10 +81,11 @@ export function watchTrip(tripId, cb) {
     logError('watchTrip'));
 }
 
-export async function createTrip(tripId, data, firstBus) {
+// Creates a trip with its buses (each a copy of a bus design) in one write.
+export async function createTrip(tripId, data, buses) {
   const batch = writeBatch(db);
   batch.set(tripRef(tripId), data);
-  batch.set(doc(busesCol(tripId)), firstBus);
+  buses.forEach((bus) => batch.set(doc(busesCol(tripId)), bus));
   await batch.commit();
 }
 
@@ -98,6 +100,25 @@ export async function deleteTrip(tripId) {
   }
   batch.delete(tripRef(tripId));
   await batch.commit();
+}
+
+// ---- Bus designs (saved layouts teachers pick from when creating a trip) ----
+
+export function watchDesigns(cb) {
+  return onSnapshot(designsCol, (snap) => cb(toList(snap)), logError('watchDesigns'));
+}
+
+// Creates the design when id is null. Returns the design's id.
+export async function saveDesign(id, data) {
+  if (id) {
+    await setDoc(doc(designsCol, id), data);
+    return id;
+  }
+  return (await addDoc(designsCol, data)).id;
+}
+
+export async function deleteDesign(id) {
+  await deleteDoc(doc(designsCol, id));
 }
 
 // ---- Buses ----

@@ -25,8 +25,11 @@ export const SCHOOL_DOMAIN = "zispp.org";
 // shows the list of trips.
 export const TRIP_ID = params.get("trip") || null;
 
-// Layout for a new bus. A placeholder (10 rows × 4 = 40 seats) that teachers can change
-// per bus in Teacher tools → Buses.
+// ?settings opens the teacher settings page (bus designs and teachers).
+export const SETTINGS = !TRIP_ID && params.has("settings");
+
+// Layout used when no saved bus design is picked (10 rows × 4 = 40 seats). Teachers save
+// their own designs in Settings → Bus designs.
 export const DEFAULT_BUS = {
   rows: 10,
   seatsPerRow: 4,

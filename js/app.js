@@ -1,4 +1,4 @@
-import { DEMO_MODE, SCHOOL_DOMAIN, TRIP_ID, DEFAULT_BUS } from './config.js';
+import { DEMO_MODE, SCHOOL_DOMAIN, TRIP_ID, SETTINGS, DEFAULT_BUS } from './config.js';
 import {
   CELL_TYPES, FACING, MAX_ROWS, MAX_COLS, MAX_LABEL, standardLayout, sideFacingLayout, layoutOf,
   seatIdsOf, busDataFor, cleanLayout, autoLabels, cellName, newCellId,
@@ -16,6 +16,9 @@ const state = {
   // Home
   trips: [],
   admins: [],
+  designs: [],
+  designsLoaded: false,
+  newTripCounts: null, // { designId: number of buses } picked in the new-trip form
   // Trip
   trip: null,
   tripLoaded: false,
@@ -26,7 +29,7 @@ const state = {
   busPicked: false,
   selected: null,
   busy: false,
-  // Layout editor draft: { busId, layout, tool, sel, dirty }
+  // Layout editor draft: { kind: 'bus' | 'design', busId, designId, name, layout, tool, sel, dirty }
   editor: null,
 };
 let unsubscribers = [];
@@ -54,6 +57,9 @@ function todayIso() {
 // Keeps ?demo on links when demo mode was turned on from the address bar.
 function homeUrl() {
   return FORCED_DEMO ? './?demo' : './';
+}
+function settingsUrl() {
+  return FORCED_DEMO ? './?settings&demo' : './?settings';
 }
 function tripUrl(id) {
   return `./?trip=${encodeURIComponent(id)}${FORCED_DEMO ? '&demo' : ''}`;
@@ -127,8 +133,40 @@ function busSize(bus) {
   return busInfo(bus).size;
 }
 
-function newBusData() {
-  return busDataFor(standardLayout(DEFAULT_BUS.rows, DEFAULT_BUS.seatsPerRow));
+function sortedDesigns() {
+  return [...state.designs].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Data for a new trip bus: a copy of the design, or the default layout if there is none.
+function newBusData(designId) {
+  const design = state.designs.find((d) => d.id === designId);
+  if (!design) return busDataFor(standardLayout(DEFAULT_BUS.rows, DEFAULT_BUS.seatsPerRow));
+  return { ...busDataFor(layoutOf(design)), designId: design.id };
+}
+
+function layoutCounts(layout) {
+  return layout.cells.reduce((n, cell) => ({ ...n, [cell.type]: (n[cell.type] || 0) + 1 }), {});
+}
+
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+function layoutSummary(layout) {
+  const counts = layoutCounts(layout);
+  return `${plural(counts.seat || 0, 'student seat')} · ${plural(counts.teacher || 0, 'teacher seat')}`;
+}
+
+// A small, non-interactive picture of a layout.
+function miniPreview(layout) {
+  const at = new Map(layout.cells.map((cell) => [`${cell.r},${cell.c}`, cell.type]));
+  let html = '';
+  for (let r = 0; r < layout.rows; r++) {
+    for (let c = 0; c < layout.cols; c++) {
+      html += `<span class="mini ${at.get(`${r},${c}`) || ''}"></span>`;
+    }
+  }
+  return `<span class="mini-bus" style="--cols:${layout.cols}" aria-hidden="true">${html}</span>`;
 }
 
 function takenOnBus(busId) {
@@ -170,6 +208,7 @@ async function run(action) {
 function showLogin(error = '') {
   $('#login').hidden = false;
   $('#home').hidden = true;
+  $('#settings').hidden = true;
   $('#trip-view').hidden = true;
   $('#user-box').hidden = true;
   $('#action-bar').hidden = true;
@@ -182,7 +221,7 @@ store.onAuth(async (user) => {
   unsubscribers.forEach((unsub) => unsub());
   unsubscribers = [];
   Object.assign(state, {
-    user: null, admin: false, super: false, trips: [], admins: [],
+    user: null, admin: false, super: false, trips: [], admins: [], designs: [], designsLoaded: false,
     trip: null, tripLoaded: false, buses: [], busesLoaded: false, seats: {}, busId: null, busPicked: false, selected: null,
   });
 
@@ -200,22 +239,46 @@ store.onAuth(async (user) => {
   $('#login').hidden = true;
   $('#user-box').hidden = false;
   $('#user-email').textContent = user.email;
+  $('#settings-link').hidden = !state.admin;
 
   if (TRIP_ID) startTripView();
+  else if (SETTINGS) startSettings();
   else startHome();
 });
 
+function watchDesigns() {
+  unsubscribers.push(store.watchDesigns((designs) => {
+    state.designs = designs;
+    state.designsLoaded = true;
+    render();
+  }));
+}
+
 function startHome() {
   $('#home').hidden = false;
+  $('#settings').hidden = true;
   $('#trip-view').hidden = true;
   $('#action-bar').hidden = true;
   $('#new-trip').hidden = !state.admin;
-  $('#teachers').hidden = !state.super;
 
   unsubscribers.push(store.watchTrips((trips) => {
     state.trips = trips;
     render();
   }));
+  if (state.admin) watchDesigns();
+}
+
+function startSettings() {
+  document.title = 'Settings — ZionBus';
+  $('#home').hidden = true;
+  $('#trip-view').hidden = true;
+  $('#settings').hidden = false;
+  $('#action-bar').hidden = true;
+  $('#settings-denied').hidden = state.admin;
+  $('#designs').hidden = !state.admin;
+  $('#teachers').hidden = !state.super;
+
+  if (state.admin) watchDesigns();
   if (state.super) {
     unsubscribers.push(store.watchAdmins((admins) => {
       state.admins = admins;
@@ -226,8 +289,10 @@ function startHome() {
 
 function startTripView() {
   $('#home').hidden = true;
+  $('#settings').hidden = true;
   $('#trip-view').hidden = false;
   $('#admin').hidden = !state.admin;
+  if (state.admin) watchDesigns();
 
   unsubscribers.push(store.watchTrip(TRIP_ID, (trip) => {
     state.trip = trip;
@@ -271,6 +336,7 @@ $('#sign-out').addEventListener('click', () => store.signOut());
 function render() {
   if (!state.user) return;
   if (TRIP_ID) renderTrip();
+  else if (SETTINGS) renderSettings();
   else renderHome();
 }
 
@@ -299,7 +365,64 @@ function renderHome() {
   $('#past-heading').hidden = !past.length;
   $('#past-list').innerHTML = past.map(tripCard).join('');
 
+  if (state.admin) renderDesignPicker();
+}
+
+// How many buses of each design the new trip gets. Starts with one of the first design.
+function pickerCounts() {
+  const designs = sortedDesigns();
+  if (!state.designsLoaded) return {};
+  if (!state.newTripCounts) state.newTripCounts = designs.length ? { [designs[0].id]: 1 } : {};
+  return state.newTripCounts;
+}
+
+function renderDesignPicker() {
+  const designs = sortedDesigns();
+  const counts = pickerCounts();
+  $('#new-trip-designs').innerHTML = designs.length
+    ? designs.map((d) => {
+      const n = counts[d.id] || 0;
+      return `<div class="design-choice ${n ? 'chosen' : ''}">
+          <button type="button" class="design-choice-main" data-pick="${escapeHtml(d.id)}" aria-pressed="${!!n}">
+            ${miniPreview(layoutOf(d))}
+            <span class="design-text">
+              <strong>${escapeHtml(d.name)}</strong>
+              <span class="muted">${layoutSummary(layoutOf(d))}</span>
+            </span>
+          </button>
+          <span class="stepper" aria-label="Number of buses">
+            <button type="button" data-count="${escapeHtml(d.id)}" data-by="-1" aria-label="One fewer ${escapeHtml(d.name)}" ${n ? '' : 'disabled'}>−</button>
+            <span>${n}</span>
+            <button type="button" data-count="${escapeHtml(d.id)}" data-by="1" aria-label="One more ${escapeHtml(d.name)}">+</button>
+          </span>
+        </div>`;
+    }).join('')
+    : `<p class="muted">No bus designs yet, so the trip gets one standard 2 + 2 bus.
+        <a href="${settingsUrl()}">Design your buses in Settings.</a></p>`;
+}
+
+// Settings
+
+function renderSettings() {
+  if (!state.admin) return;
+  const designs = sortedDesigns();
+  $('#design-list').innerHTML = designs.length
+    ? designs.map((d) => `
+        <li class="design-item">
+          ${miniPreview(layoutOf(d))}
+          <span class="design-text">
+            <strong>${escapeHtml(d.name)}</strong>
+            <span class="muted">${layoutSummary(layoutOf(d))}</span>
+          </span>
+          <span class="design-actions">
+            <button type="button" class="primary" data-design-edit="${escapeHtml(d.id)}">Edit</button>
+            <button type="button" data-design-copy="${escapeHtml(d.id)}" ${state.busy ? 'disabled' : ''}>Duplicate</button>
+            <button type="button" class="danger-button" data-design-delete="${escapeHtml(d.id)}" ${state.busy ? 'disabled' : ''}>Delete</button>
+          </span>
+        </li>`).join('')
+    : `<li class="muted empty">${state.designsLoaded ? 'No bus designs yet. Create one to get started.' : 'Loading…'}</li>`;
   if (state.super) renderTeachers();
+  if (state.editor) $('#editor-save').disabled = state.busy;
 }
 
 function renderTeachers() {
@@ -492,11 +615,21 @@ function renderAdmin() {
 
   if (state.busesLoaded && !buses.length) $('#bus-settings').open = true;
   if (!$('#bus-list').contains(document.activeElement)) renderBusForms();
+  const addSelect = $('#add-bus-design');
+  if (document.activeElement !== addSelect) {
+    const chosen = addSelect.value;
+    addSelect.innerHTML = designOptions() || '<option value="">Standard 2 + 2</option>';
+    if (chosen) addSelect.value = chosen;
+  }
   if (!$('#trip-form').contains(document.activeElement)) {
     const form = $('#trip-form').elements;
     form.name.value = trip.name;
     form.date.value = trip.date || '';
   }
+}
+
+function designOptions() {
+  return sortedDesigns().map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`).join('');
 }
 
 function renderBusForms() {
@@ -513,6 +646,12 @@ function renderBusForms() {
         <button type="button" class="danger-button" data-remove-bus="${escapeHtml(bus.id)}">Remove</button>
         <button type="button" class="primary" data-edit-layout="${escapeHtml(bus.id)}">Edit layout</button>
       </div>
+      ${state.designs.length ? `
+        <label class="wide">Switch to a saved design
+          <select data-apply-design="${escapeHtml(bus.id)}">
+            <option value="">Choose a design…</option>${designOptions()}
+          </select>
+        </label>` : ''}
     </form>`).join('') || '<p class="muted">No buses yet.</p>';
 }
 
@@ -524,13 +663,57 @@ $('#new-trip-form').addEventListener('submit', (e) => {
   const name = form.name.value.trim();
   if (!name) return;
   const tripId = makeTripId(name);
+  const counts = pickerCounts();
+  const picks = sortedDesigns().flatMap((d) => Array(counts[d.id] || 0).fill(d.id));
+  if (state.designs.length && !picks.length) return toast('Choose at least one bus.');
+  if (!picks.length) picks.push(null);
+  const buses = picks.map((designId, i) => ({ name: `Bus ${i + 1}`, ...newBusData(designId), order: i + 1 }));
   run(async () => {
     await store.createTrip(tripId, {
       name, date: form.date.value, isOpen: false, createdBy: state.user.email, createdAt: Date.now(),
-    }, { name: 'Bus 1', ...newBusData(), order: 1 });
+    }, buses);
     location.href = tripUrl(tripId);
   });
 });
+
+$('#new-trip-designs').addEventListener('click', (e) => {
+  const counts = pickerCounts();
+  const pick = e.target.closest('[data-pick]')?.dataset.pick;
+  const step = e.target.closest('[data-count]');
+  if (pick) counts[pick] = counts[pick] ? 0 : 1;
+  else if (step) {
+    const id = step.dataset.count;
+    counts[id] = Math.max(0, Math.min(9, (counts[id] || 0) + Number(step.dataset.by)));
+  } else return;
+  renderDesignPicker();
+});
+
+// ---- Events: settings ----
+
+$('#new-design').addEventListener('click', () => {
+  openEditor({ kind: 'design', designId: null, name: 'New bus design', layout: standardLayout(DEFAULT_BUS.rows, DEFAULT_BUS.seatsPerRow) });
+});
+
+$('#design-list').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  const id = btn?.dataset.designEdit || btn?.dataset.designCopy || btn?.dataset.designDelete;
+  const design = id && state.designs.find((d) => d.id === id);
+  if (!design) return;
+  if (btn.dataset.designEdit) {
+    openEditor({ kind: 'design', designId: id, name: design.name, layout: layoutOf(design) });
+  } else if (btn.dataset.designCopy) {
+    run(async () => {
+      await store.saveDesign(null, designRecord(`${design.name} (copy)`.slice(0, 40), layoutOf(design)));
+      toast('Design duplicated.');
+    });
+  } else if (confirm(`Delete the design "${design.name}"? Trips that already use it keep their buses.`)) {
+    run(() => store.deleteDesign(id));
+  }
+});
+
+function designRecord(name, layout) {
+  return { name, ...busDataFor(layout), updatedBy: state.user.email, updatedAt: Date.now() };
+}
 
 $('#add-teacher-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -613,6 +796,24 @@ $('#roster').addEventListener('click', (e) => {
   }
 });
 
+$('#bus-list').addEventListener('change', (e) => {
+  const busId = e.target.dataset.applyDesign;
+  const design = busId && state.designs.find((d) => d.id === e.target.value);
+  e.target.value = '';
+  if (!design) return;
+  const bus = findBus(busId);
+  const layout = layoutOf(design);
+  const displaced = displacedFrom(busId, layout);
+  const warning = displaced.length
+    ? ` ${plural(displaced.length, 'student')} will lose their seat: ${displaced.map((d) => d.name).join(', ')}.`
+    : ' Students keep their seat if it exists in the new design.';
+  if (!confirm(`Replace ${bus.name}'s layout with "${design.name}"?${warning}`)) return;
+  run(async () => {
+    await saveTripBusLayout(bus, layout, displaced, design.id);
+    toast(`${bus.name} now uses "${design.name}".`);
+  });
+});
+
 $('#bus-list').addEventListener('submit', (e) => {
   e.preventDefault();
   const formEl = e.target;
@@ -627,7 +828,10 @@ $('#bus-list').addEventListener('submit', (e) => {
 
 $('#bus-list').addEventListener('click', (e) => {
   const editId = e.target.closest('[data-edit-layout]')?.dataset.editLayout;
-  if (editId) return openEditor(editId);
+  if (editId) {
+    const bus = findBus(editId);
+    return bus && openEditor({ kind: 'bus', busId: editId, name: bus.name, layout: layoutOf(bus) });
+  }
   const busId = e.target.closest('[data-remove-bus]')?.dataset.removeBus;
   if (!busId) return;
   const taken = takenOnBus(busId);
@@ -639,8 +843,9 @@ $('#bus-list').addEventListener('click', (e) => {
 
 $('#add-bus').addEventListener('click', () => {
   const order = Math.max(0, ...state.buses.map((b) => b.order ?? 0)) + 1;
+  const designId = $('#add-bus-design').value || null;
   run(async () => {
-    await store.saveBus(TRIP_ID, null, { name: `Bus ${state.buses.length + 1}`, ...newBusData(), order });
+    await store.saveBus(TRIP_ID, null, { name: `Bus ${state.buses.length + 1}`, ...newBusData(designId), order });
     toast('Bus added.');
   });
 });
@@ -692,16 +897,23 @@ const TOOLS = [
   ['erase', 'Erase'],
 ];
 
-function openEditor(busId) {
-  const bus = findBus(busId);
-  if (!bus) return;
+// target: { kind: 'bus', busId, name, layout } for a trip's bus, or
+//         { kind: 'design', designId (null = new), name, layout } for a saved design.
+function openEditor(target) {
   state.editor = {
-    busId,
-    layout: structuredClone(layoutOf(bus)),
+    busId: null,
+    designId: null,
+    ...target,
+    layout: structuredClone(target.layout),
     tool: 'select',
     sel: null,
     dirty: false,
   };
+  const isDesign = target.kind === 'design';
+  $('#editor-kind').textContent = isDesign ? 'Bus design' : 'Layout:';
+  $('#editor-bus-name').hidden = isDesign;
+  $('#editor-name').hidden = !isDesign;
+  $('#editor-name').value = target.name;
   $('#layout-editor').hidden = false;
   $('#action-bar').hidden = true;
   document.body.classList.add('editing');
@@ -731,25 +943,34 @@ function changed() {
   renderEditor();
 }
 
-// Students whose seat would disappear (or stop being a student seat) if the draft were saved.
-function displacedStudents() {
-  const ed = state.editor;
-  const keep = new Set(seatIdsOf(cleanLayout(ed.layout)));
+// Students on a trip bus whose seat would disappear (or stop being a student seat) with this layout.
+function displacedFrom(busId, layout) {
+  const keep = new Set(seatIdsOf(cleanLayout(layout)));
   return Object.entries(state.seats)
-    .filter(([, s]) => s.busId === ed.busId && !keep.has(s.seat))
+    .filter(([, s]) => s.busId === busId && !keep.has(s.seat))
     .map(([key, s]) => ({ key, email: s.studentEmail, name: s.studentName }));
+}
+
+// Saves a new layout on a trip bus, freeing the displaced students' seats.
+async function saveTripBusLayout(bus, layout, displaced, designId) {
+  const data = busDataFor(layout);
+  // Keep teacher names only for teacher seats that still exist.
+  const teacherIds = new Set(data.layout.cells.filter((cell) => cell.type === 'teacher').map((cell) => cell.id));
+  const staff = Object.fromEntries(Object.entries(bus.staff || {}).filter(([id]) => teacherIds.has(id)));
+  if (designId) data.designId = designId;
+  await store.saveBusLayout(TRIP_ID, bus.id, { ...data, staff }, displaced);
 }
 
 function renderEditor() {
   const ed = state.editor;
   if (!ed) return;
-  const bus = findBus(ed.busId);
   const { layout } = ed;
   const labels = autoLabels(layout);
   const sel = selectedCell();
-  const occupied = new Set(Object.values(state.seats).filter((s) => s.busId === ed.busId).map((s) => s.seat));
+  const occupied = new Set(ed.kind !== 'bus' ? [] : Object.values(state.seats)
+    .filter((s) => s.busId === ed.busId).map((s) => s.seat));
 
-  $('#editor-bus-name').textContent = bus?.name || '';
+  $('#editor-bus-name').textContent = ed.name;
   $('#editor-tools').innerHTML = TOOLS.map(([tool, name]) => `
     <button type="button" class="tool ${tool === ed.tool ? 'active' : ''}" data-tool="${tool}"
       aria-pressed="${tool === ed.tool}">${name}</button>`).join('');
@@ -829,8 +1050,7 @@ function renderEditor() {
   insp.dataset.cell = sel?.id || '';
 
   // Footer
-  const counts = layout.cells.reduce((n, cell) => ({ ...n, [cell.type]: (n[cell.type] || 0) + 1 }), {});
-  $('#editor-summary').textContent = `${counts.seat || 0} student seats · ${counts.teacher || 0} teacher seats`;
+  $('#editor-summary').textContent = layoutSummary(layout);
   $('#editor-rows').textContent = layout.rows;
   $('#editor-cols').textContent = layout.cols;
   $('#editor-save').disabled = state.busy;
@@ -987,21 +1207,34 @@ $('#editor-foot').addEventListener('click', (e) => {
 
 $('#editor-cancel').addEventListener('click', () => closeEditor());
 
+$('#editor-name').addEventListener('input', (e) => {
+  state.editor.name = e.target.value;
+  state.editor.dirty = true;
+});
+
 $('#editor-save').addEventListener('click', () => {
   const ed = state.editor;
+  if (!seatIdsOf(ed.layout).length && !confirm('This layout has no student seats. Save anyway?')) return;
+
+  if (ed.kind === 'design') {
+    const name = ed.name.trim().slice(0, 40);
+    if (!name) return toast('Give the design a name.');
+    return run(async () => {
+      await store.saveDesign(ed.designId, designRecord(name, ed.layout));
+      closeEditor(true);
+      toast(`"${name}" saved.`);
+    });
+  }
+
   const bus = findBus(ed.busId);
   if (!bus) return toast('This bus was removed.');
-  const data = busDataFor(ed.layout);
-  const displaced = displacedStudents();
+  const displaced = displacedFrom(ed.busId, ed.layout);
   if (displaced.length) {
     const names = displaced.map((d) => d.name).join(', ');
-    if (!confirm(`${displaced.length} student${displaced.length === 1 ? '' : 's'} will lose their seat: ${names}. Save anyway?`)) return;
+    if (!confirm(`${plural(displaced.length, 'student')} will lose their seat: ${names}. Save anyway?`)) return;
   }
-  // Keep teacher names only for teacher seats that still exist.
-  const teacherIds = new Set(data.layout.cells.filter((cell) => cell.type === 'teacher').map((cell) => cell.id));
-  const staff = Object.fromEntries(Object.entries(bus.staff || {}).filter(([id]) => teacherIds.has(id)));
   run(async () => {
-    await store.saveBusLayout(TRIP_ID, ed.busId, { ...data, staff }, displaced);
+    await saveTripBusLayout(bus, ed.layout, displaced);
     closeEditor(true);
     toast(`${bus.name} layout saved.`);
   });
@@ -1037,6 +1270,8 @@ document.addEventListener('keydown', (e) => {
 
 $('#home-link').href = homeUrl();
 $('#back-link').href = homeUrl();
+$('#settings .home-back').href = homeUrl();
+$('#settings-link').href = settingsUrl();
 
 if (DEMO_MODE) {
   $('#demo-banner').hidden = false;

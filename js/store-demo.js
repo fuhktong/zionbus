@@ -5,7 +5,7 @@
 import { SCHOOL_DOMAIN, DEMO_SUPER_ADMIN } from './config.js';
 import { standardLayout, sideFacingLayout, busDataFor } from './layout.js';
 
-const DATA_KEY = 'zionbus-demo-v3';
+const DATA_KEY = 'zionbus-demo-v4';
 const USER_KEY = 'zionbus-demo-user';
 
 const SAMPLE_STUDENTS = [
@@ -41,7 +41,12 @@ function seed() {
   for (const cell of bus1.cells) {
     if (cell.id === '1A' || cell.id === '1B') cell.type = 'teacher';
   }
+  const designs = {
+    standard: { name: 'Standard 2 + 2', ...busDataFor(standardLayout(10, 4)) },
+    side: { name: 'Side seats at back', ...busDataFor(bus1) },
+  };
   return {
+    designs,
     admins: { [DEMO_SUPER_ADMIN]: { super: true }, [`ms.lee@${SCHOOL_DOMAIN}`]: {} },
     trips: {
       'science-museum-demo': {
@@ -149,9 +154,9 @@ export const watchTrips = (cb) => watch(
 
 export const watchTrip = (tripId, cb) => watch((all) => all.trips[tripId]?.trip ?? null, cb);
 
-export async function createTrip(tripId, data, firstBus) {
+export async function createTrip(tripId, data, buses) {
   const all = load();
-  all.trips[tripId] = { trip: data, buses: { [newId()]: firstBus }, seats: {} };
+  all.trips[tripId] = { trip: data, buses: Object.fromEntries(buses.map((b) => [newId(), b])), seats: {} };
   save(all);
 }
 
@@ -165,6 +170,25 @@ export async function saveTrip(tripId, data) {
 export async function deleteTrip(tripId) {
   const all = load();
   delete all.trips[tripId];
+  save(all);
+}
+
+// ---- Bus designs ----
+
+export const watchDesigns = (cb) => watch((all) => toList(all.designs ?? {}), cb);
+
+export async function saveDesign(id, data) {
+  const all = load();
+  all.designs ??= {};
+  const designId = id || newId();
+  all.designs[designId] = data;
+  save(all);
+  return designId;
+}
+
+export async function deleteDesign(id) {
+  const all = load();
+  delete all.designs?.[id];
   save(all);
 }
 

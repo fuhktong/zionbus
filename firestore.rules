@@ -64,6 +64,12 @@ service cloud.firestore {
       allow delete: if isSuper() && resource.data.get('super', false) != true;
     }
 
+    // busDesigns/{designId} = { name, layout, seatIds, updatedBy, updatedAt }: saved bus layouts.
+    // Trips get a copy, so editing or deleting a design never changes an existing trip.
+    match /busDesigns/{designId} {
+      allow read, write: if isAdmin();
+    }
+
     match /trips/{tripId} {
       allow read: if isSchoolUser();
       allow write: if isAdmin();

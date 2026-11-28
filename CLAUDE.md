@@ -33,6 +33,9 @@ similar to picking a seat when booking an airline flight.
 admins/{email}                         // teachers. The master admin has super: true (set by hand
   super?, addedBy, addedAt             // in the console); the master admin adds/removes the rest in the app
 
+busDesigns/{designId}                  // saved bus layouts (Settings → Bus designs); admins only
+  name, layout, seatIds, updatedBy, updatedAt
+
 trips/{tripId}                         // tripId = slug + random suffix, e.g. "zoo-visit-x7k2"
   name, date, isOpen (bool), createdBy, createdAt
 
@@ -40,7 +43,8 @@ trips/{tripId}/buses/{busId}            // layout format: see js/layout.js
   name, order,
   layout: { rows, cols, cells: [{ id, r, c, type, rot, label? }] },  // grid; type = seat|teacher|driver|door|label
   seatIds,                             // ids of student-pickable cells; the rules check claims against it
-  staff: { cellId: teacherName }       // who sits in each teacher seat
+  staff: { cellId: teacherName },      // who sits in each teacher seat
+  designId?                            // design it was copied from (a copy: later design edits don't apply)
   // (older buses have only rows + seatsPerRow; layoutOf() converts them)
 
 trips/{tripId}/seats/{busId_seat}      // e.g. "aB3xY9_5C"; seat = the cell id (stable when moved)
@@ -76,10 +80,13 @@ trips/{tripId}/students/{email}        // one doc per student = one seat per stu
 
 - **Draft** being built to present to a manager. Live at https://fuhktong.github.io/zionbus/
   (GitHub Pages) with Firebase project `zionbus-a56e3`.
-- Home page lists trips; teachers create trips there. Each trip has one or more buses; a new
-  bus starts as 10 rows × 4 (aisle in the middle). Teachers customize it in Teacher tools → Buses →
-  Edit layout: a tap-based grid editor to place, move, rotate (backrest bar shows facing), and label
-  student seats, teacher seats (students can't pick them), driver, door, and text labels.
+- Pages: home (trip list + new trip), `?trip=<id>` (seat map + Teacher tools), `?settings`
+  (teachers only: Bus designs; Teachers list for the master admin).
+- Bus designs: teachers design buses once in Settings with a tap-based grid editor (place, move,
+  rotate — backrest bar shows facing — and label student seats, teacher seats students can't pick,
+  driver, door, text labels). Creating a trip = pick designs and how many of each; each trip bus is
+  a copy. In a trip, Teacher tools → Buses can add a bus from a design, switch a bus to another
+  design, or tweak one bus's layout with the same editor.
 - Seat names like "5C" are automatic from position (custom labels override), so they can change
   when a layout is edited; the seat id a student holds does not.
 - Next planned: DJ voting per bus (outbound and return, different students), secret ballot with

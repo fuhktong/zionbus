@@ -17,6 +17,7 @@
     <a class="brand" id="home-link" href="./">ZionBus</a>
     <div id="user-box" class="user-box" hidden>
       <span id="user-email"></span>
+      <a id="settings-link" class="link-button" href="./?settings" hidden>Settings</a>
       <button id="sign-out" class="link-button" type="button">Sign out</button>
     </div>
   </header>
@@ -50,15 +51,35 @@
         <form id="new-trip-form" class="grid-form">
           <label class="wide">Trip name <input name="name" required maxlength="80" placeholder="Science Museum"></label>
           <label>Date <input name="date" type="date"></label>
+          <fieldset class="wide design-picker">
+            <legend>Buses</legend>
+            <div id="new-trip-designs" class="design-choices"></div>
+          </fieldset>
           <button class="primary" type="submit">Create trip</button>
         </form>
-        <p class="hint">The trip starts with one bus and seat selection closed, so you can set up
-          buses before students choose.</p>
+        <p class="hint">Seat selection starts closed, so you can check the buses before students choose.</p>
+      </section>
+    </section>
+
+    <!-- Settings (teachers): saved bus designs, and the teacher list (master admin) -->
+    <section id="settings" hidden>
+      <a class="back-link home-back" href="./">← All trips</a>
+      <h1>Settings</h1>
+      <p id="settings-denied" class="card muted" hidden>Only teachers can open settings.</p>
+
+      <section id="designs" class="card stack" hidden>
+        <div class="section-head">
+          <h2>Bus designs</h2>
+          <button id="new-design" type="button" class="primary">+ New bus design</button>
+        </div>
+        <p class="hint">Design a bus once, then pick it when you create a trip. Each trip gets its own copy,
+          so changing a design later doesn’t move students on existing trips.</p>
+        <ul id="design-list" class="design-list"></ul>
       </section>
 
       <section id="teachers" class="card stack" hidden>
         <h2>Teachers</h2>
-        <p class="hint">Teachers can create trips, set up buses, open and close seat selection, and
+        <p class="hint">Teachers can create trips, design buses, open and close seat selection, and
           clear seats. Only you can add or remove teachers.</p>
         <ul id="teacher-list" class="teacher-list"></ul>
         <form id="add-teacher-form" class="inline-form">
@@ -116,7 +137,10 @@
         <details id="bus-settings">
           <summary>Buses</summary>
           <div id="bus-list" class="bus-list"></div>
-          <button id="add-bus" type="button">+ Add bus</button>
+          <div class="inline-form">
+            <select id="add-bus-design" aria-label="Bus design for the new bus"></select>
+            <button id="add-bus" type="button">+ Add bus</button>
+          </div>
         </details>
 
         <details id="trip-settings">
@@ -136,7 +160,8 @@
   <section id="layout-editor" class="editor" hidden aria-labelledby="editor-title">
     <div class="editor-inner">
       <div class="editor-head">
-        <h2 id="editor-title">Layout: <span id="editor-bus-name"></span></h2>
+        <h2 id="editor-title"><span id="editor-kind"></span> <span id="editor-bus-name"></span></h2>
+        <input id="editor-name" class="editor-name" maxlength="40" aria-label="Design name" hidden>
         <div class="action-buttons">
           <button id="editor-cancel" type="button">Cancel</button>
           <button id="editor-save" type="button" class="primary">Save layout</button>
