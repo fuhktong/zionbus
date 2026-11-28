@@ -227,7 +227,7 @@ export async function clearSeat(tripId, seatKey) {
 // tallies/{busId}_{leg} = { busId, leg, counts: { email: votes }, dj?, djName? } is public: the live
 // results. A vote and its tally change are written together, and the rules check they match.
 
-// cb({ email: { busId } }): students who asked to be DJ.
+// cb({ email: { busId, leg } }): students who asked to be DJ.
 export function watchDjCandidates(tripId, cb) {
   return onSnapshot(candidatesCol(tripId), (snap) => {
     const out = {};
@@ -237,9 +237,10 @@ export function watchDjCandidates(tripId, cb) {
 }
 
 // busId = the bus they're on (join the list), or null (leave it).
-export async function setDjCandidate(tripId, email, busId) {
+// One doc per student, so a student can only be on one leg's list.
+export async function setDjCandidate(tripId, email, busId, leg) {
   const ref = doc(candidatesCol(tripId), email);
-  if (busId) await setDoc(ref, { busId });
+  if (busId) await setDoc(ref, { busId, leg });
   else await deleteDoc(ref);
 }
 

@@ -5,7 +5,7 @@
 import { SCHOOL_DOMAIN, DEMO_SUPER_ADMIN } from './config.js';
 import { standardLayout, sideFacingLayout, busDataFor } from './layout.js';
 
-const DATA_KEY = 'zionbus-demo-v6';
+const DATA_KEY = 'zionbus-demo-v7';
 const USER_KEY = 'zionbus-demo-user';
 
 const SAMPLE_STUDENTS = [
@@ -45,8 +45,8 @@ function sampleVotes(seats) {
     counts[c.studentEmail] = (counts[c.studentEmail] || 0) + 1;
   }
   const djCandidates = {};
-  for (const name of ['Liam Chen', 'Sofia Garcia', 'Isabella Lopez']) {
-    djCandidates[seats[keyOf(name)].studentEmail] = { busId: 'bus1' };
+  for (const [name, leg] of [['Liam Chen', 'out'], ['Sofia Garcia', 'out'], ['Isabella Lopez', 'back']]) {
+    djCandidates[seats[keyOf(name)].studentEmail] = { busId: 'bus1', leg };
   }
   return { votes, djCandidates, tallies: { bus1_out: { busId: 'bus1', leg: 'out', counts } } };
 }
@@ -297,11 +297,11 @@ export async function clearSeat(tripId, seatKey) {
 
 export const watchDjCandidates = (tripId, cb) => watch((all) => all.trips[tripId]?.djCandidates ?? {}, cb);
 
-export async function setDjCandidate(tripId, email, busId) {
+export async function setDjCandidate(tripId, email, busId, leg) {
   const all = load();
   const t = getTrip(all, tripId);
   t.djCandidates ??= {};
-  if (busId) t.djCandidates[email] = { busId };
+  if (busId) t.djCandidates[email] = { busId, leg };
   else delete t.djCandidates[email];
   save(all);
 }
@@ -328,11 +328,12 @@ export async function castVote(tripId, { leg, busId, voterSeat, candidate, candi
     throw new Error('That student isn’t on this bus anymore.');
   }
   if (candidate === user.email) throw new Error('You can’t vote for yourself.');
-  if (t.djCandidates?.[candidate]?.busId !== busId) throw new Error('That student isn’t on the DJ list.');
+  const listed = t.djCandidates?.[candidate];
+  if (listed?.busId !== busId || listed?.leg !== leg) throw new Error('That student isn’t on this DJ list.');
   t.tallies ??= {};
   t.votes ??= {};
   if (leg === 'back' && t.tallies[`${busId}_out`]?.dj === candidate) {
-    throw new Error('That student is already the DJ on the way there.');
+    throw new Error('That student is already the outbound DJ.');
   }
   const voteId = `${leg}_${user.email}`;
   const old = t.votes[voteId];

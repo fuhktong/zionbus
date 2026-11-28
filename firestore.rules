@@ -73,13 +73,13 @@ service cloud.firestore {
       return seat.studentEmail == email && seat.busId == busId;
     }
 
-    // Only students who asked to be DJ (on this bus) can get votes.
-    function isCandidate(tripId, email, busId) {
+    // Only students who asked to be DJ (on this bus, for this leg) can get votes.
+    function isCandidate(tripId, email, busId, leg) {
       let path = /databases/$(database)/documents/trips/$(tripId)/djCandidates/$(email);
-      return exists(path) && get(path).data.busId == busId;
+      return exists(path) && get(path).data.busId == busId && get(path).data.get('leg', '') == leg;
     }
 
-    // The DJ on the way there can't also be the DJ on the way home.
+    // The outbound DJ can't also be the return DJ.
     function notOutDj(tripId, busId, leg, candidate) {
       return leg == 'out'
         || !exists(tallyPath(tripId, busId, 'out'))
@@ -206,20 +206,23 @@ service cloud.firestore {
           && seatHolds(tripId, request.resource.data.voterSeat, myEmail(), request.resource.data.busId)
           && seatHolds(tripId, request.resource.data.candidateSeat, request.resource.data.candidate,
                        request.resource.data.busId)
-          && isCandidate(tripId, request.resource.data.candidate, request.resource.data.busId)
+          && isCandidate(tripId, request.resource.data.candidate, request.resource.data.busId,
+                         request.resource.data.leg)
           && notOutDj(tripId, request.resource.data.busId, request.resource.data.leg,
                       request.resource.data.candidate)
           && tallyMatches(tripId, request.resource.data);
       }
 
-      // djCandidates/{email} = { busId }: students who asked to be DJ. A student adds themselves
-      // only for the bus they're sitting on, and can take themselves off any time.
+      // djCandidates/{email} = { busId, leg }: students who asked to be DJ. One doc per student, so
+      // one leg only. A student adds themselves only for the bus they're sitting on, and can take
+      // themselves off any time.
       match /djCandidates/{email} {
         allow read: if isSchoolUser();
         allow delete: if isAdmin() || (isSchoolUser() && email == myEmail());
         allow create, update: if isSchoolUser()
           && email == myEmail()
-          && request.resource.data.keys().hasOnly(['busId'])
+          && request.resource.data.keys().hasOnly(['busId', 'leg'])
+          && request.resource.data.leg in ['out', 'back']
           && exists(studentPath(tripId))
           && get(studentPath(tripId)).data.seatKey.matches(request.resource.data.busId + '_.*');
       }

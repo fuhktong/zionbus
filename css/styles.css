@@ -587,3 +587,4 @@ body.editing { overflow: hidden; }
 
 .dj-joined { margin: 0; font-weight: 600; color: var(--heading); }
 .tile.taken:not(:disabled) { cursor: pointer; }
+.dj-join-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; color: var(--heading); }

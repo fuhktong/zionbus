@@ -673,7 +673,7 @@ function renderAdmin() {
 
 // ---- DJ vote ----
 
-const LEGS = [{ id: 'out', name: 'Way there' }, { id: 'back', name: 'Way home' }];
+const LEGS = [{ id: 'out', name: 'Outbound', trip: 'outbound trip' }, { id: 'back', name: 'Return', trip: 'return trip' }];
 
 function tallyFor(busId, leg) {
   return state.tallies[`${busId}_${leg}`] || {};
@@ -686,16 +686,17 @@ function renderDj() {
   $('#dj-bus').textContent = state.buses.length > 1 ? `· ${bus.name}` : '';
   const mine = mySeatKey();
   const onThisBus = !!mine && state.seats[mine].busId === bus.id;
-  // Only students on this bus who asked to be DJ are on the voting list.
+  // Only students on this bus who asked to be DJ are on the voting list, each for one leg only.
   const riders = Object.entries(state.seats)
     .filter(([, s]) => s.busId === bus.id && state.djCandidates[s.studentEmail]?.busId === bus.id)
-    .map(([key, s]) => ({ key, email: s.studentEmail, name: s.studentName }));
-  const listed = state.djCandidates[state.user.email]?.busId === bus.id;
-  $('#dj-join').innerHTML = onThisBus
-    ? (listed
-      ? `<p class="dj-joined">You’re on the DJ list. <button type="button" class="link-button" data-dj-join="leave" ${state.busy ? 'disabled' : ''}>Take me off</button></p>`
-      : `<button type="button" class="primary" data-dj-join="join" ${state.busy ? 'disabled' : ''}>🎧 I want to be DJ</button>`)
-    : '';
+    .map(([key, s]) => ({ key, email: s.studentEmail, name: s.studentName, leg: state.djCandidates[s.studentEmail].leg }));
+  const signup = state.djCandidates[state.user.email];
+  const myLeg = signup?.busId === bus.id ? LEGS.find((l) => l.id === signup.leg) : null;
+  const off = state.busy ? 'disabled' : '';
+  $('#dj-join').innerHTML = !onThisBus ? '' : myLeg
+    ? `<p class="dj-joined">You’re on the DJ list for the ${myLeg.trip}. <button type="button" class="link-button" data-dj-join="leave" ${off}>Take me off</button></p>`
+    : `<div class="dj-join-row"><span>🎧 I want to be DJ on the:</span>
+        ${LEGS.map((l) => `<button type="button" class="primary" data-dj-join="${l.id}" ${off}>${l.name}</button>`).join('')}</div>`;
   $('#dj-legs').innerHTML = LEGS.map((leg) => djLegHtml(leg, bus, riders, onThisBus)).join('');
 }
 
@@ -717,7 +718,7 @@ function djLegHtml(leg, bus, riders, onThisBus) {
     status = `<p class="muted">${hasVotes ? 'Voting is closed. Your teacher will announce the DJ.' : 'Voting hasn’t opened yet.'}</p>`;
   }
 
-  const showList = open || state.admin || (!tally.dj && hasVotes);
+  const showList = open || state.admin || !tally.dj; // students see who signed up before voting opens
   const canVote = open && onThisBus && !tally.dj;
   let note = '';
   if (open && !tally.dj && !state.admin) {
@@ -726,11 +727,11 @@ function djLegHtml(leg, bus, riders, onThisBus) {
       : 'Only students sitting on this bus can vote.';
   }
   if (outDj && showList) {
-    note += ` ${escapeHtml(tallyFor(bus.id, 'out').djName || 'The DJ on the way there')} can’t also be DJ on the way home.`;
+    note += ` ${escapeHtml(tallyFor(bus.id, 'out').djName || 'The outbound DJ')} can’t also be DJ on the return trip.`;
   }
 
   const candidates = riders
-    .filter((r) => r.email !== outDj)
+    .filter((r) => r.leg === leg.id && r.email !== outDj)
     .map((r) => ({ ...r, votes: Math.max(0, counts[r.email] || 0) }))
     .sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
   const top = Math.max(1, ...candidates.map((c) => c.votes));
@@ -755,7 +756,7 @@ function djLegHtml(leg, bus, riders, onThisBus) {
       <h3>${leg.name}</h3>
       ${status}
       ${note ? `<p class="hint">${note.trim()}</p>` : ''}
-      ${showList ? (rows ? `<ul class="dj-list">${rows}</ul>` : '<p class="muted">No one on this bus has asked to be DJ yet.</p>') : ''}
+      ${showList ? (rows ? `<ul class="dj-list">${rows}</ul>` : '<p class="muted">No one on this bus has signed up to be DJ on the ${leg.trip} yet.</p>') : ''}
     </div>`;
 }
 
@@ -952,7 +953,7 @@ $('#dj-legs').addEventListener('click', (e) => {
   } else if (btn.dataset.makeDj) {
     const email = btn.dataset.makeDj;
     const name = state.seats[seatOf(email)]?.studentName || email;
-    const legName = LEGS.find((l) => l.id === leg).name.toLowerCase();
+    const legName = LEGS.find((l) => l.id === leg).trip;
     if (tallyFor(bus.id, leg).dj === email) {
       return run(() => store.setDj(TRIP_ID, bus.id, leg, null));
     }
@@ -972,10 +973,10 @@ $('#dj-join').addEventListener('click', (e) => {
   if (!action) return;
   const key = mySeatKey();
   if (!key) return;
-  const join = action === 'join';
+  const leg = LEGS.find((l) => l.id === action);
   run(async () => {
-    await store.setDjCandidate(TRIP_ID, state.user.email, join ? state.seats[key].busId : null);
-    toast(join ? 'You’re on the DJ list. Good luck!' : 'You’re off the DJ list.');
+    await store.setDjCandidate(TRIP_ID, state.user.email, leg ? state.seats[key].busId : null, leg?.id);
+    toast(leg ? `You’re on the DJ list for the ${leg.trip}. Good luck!` : 'You’re off the DJ list.');
   });
 });
 
@@ -983,7 +984,7 @@ $('#dj-admin').addEventListener('click', (e) => {
   const btn = e.target.closest('button');
   if (!btn) return;
   const leg = btn.dataset.djToggle || btn.dataset.djReset;
-  const legName = LEGS.find((l) => l.id === leg)?.name.toLowerCase();
+  const legName = LEGS.find((l) => l.id === leg)?.trip;
   if (btn.dataset.djToggle) {
     run(() => store.setDjVoting(TRIP_ID, leg, !state.trip.djVoting?.[leg]));
   } else if (btn.dataset.djReset
