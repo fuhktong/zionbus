@@ -5,7 +5,7 @@
 import { SCHOOL_DOMAIN, DEMO_SUPER_ADMIN } from './config.js';
 import { standardLayout, sideFacingLayout, busDataFor } from './layout.js';
 
-const DATA_KEY = 'zionbus-demo-v5';
+const DATA_KEY = 'zionbus-demo-v6';
 const USER_KEY = 'zionbus-demo-user';
 
 const SAMPLE_STUDENTS = [
@@ -44,7 +44,11 @@ function sampleVotes(seats) {
     };
     counts[c.studentEmail] = (counts[c.studentEmail] || 0) + 1;
   }
-  return { votes, tallies: { bus1_out: { busId: 'bus1', leg: 'out', counts } } };
+  const djCandidates = {};
+  for (const name of ['Liam Chen', 'Sofia Garcia', 'Isabella Lopez']) {
+    djCandidates[seats[keyOf(name)].studentEmail] = { busId: 'bus1' };
+  }
+  return { votes, djCandidates, tallies: { bus1_out: { busId: 'bus1', leg: 'out', counts } } };
 }
 
 function seed() {
@@ -291,6 +295,17 @@ export async function clearSeat(tripId, seatKey) {
 
 // ---- DJ voting (see store-firebase.js) ----
 
+export const watchDjCandidates = (tripId, cb) => watch((all) => all.trips[tripId]?.djCandidates ?? {}, cb);
+
+export async function setDjCandidate(tripId, email, busId) {
+  const all = load();
+  const t = getTrip(all, tripId);
+  t.djCandidates ??= {};
+  if (busId) t.djCandidates[email] = { busId };
+  else delete t.djCandidates[email];
+  save(all);
+}
+
 export const watchTallies = (tripId, cb) => watch((all) => all.trips[tripId]?.tallies ?? {}, cb);
 
 export const watchMyVotes = (tripId, email, cb) => watch((all) => {
@@ -313,6 +328,7 @@ export async function castVote(tripId, { leg, busId, voterSeat, candidate, candi
     throw new Error('That student isn’t on this bus anymore.');
   }
   if (candidate === user.email) throw new Error('You can’t vote for yourself.');
+  if (t.djCandidates?.[candidate]?.busId !== busId) throw new Error('That student isn’t on the DJ list.');
   t.tallies ??= {};
   t.votes ??= {};
   if (leg === 'back' && t.tallies[`${busId}_out`]?.dj === candidate) {

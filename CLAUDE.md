@@ -57,6 +57,9 @@ trips/{tripId}/students/{email}        // one doc per student = one seat per stu
 trips/{tripId}/votes/{leg_email}       // secret DJ ballot: only the voter can read it; nobody can list
   leg, busId, voter, voterSeat, candidate, candidateSeat, at (server time)
 
+trips/{tripId}/djCandidates/{email}   // students who asked to be DJ (only they can be voted for)
+  busId
+
 trips/{tripId}/tallies/{busId_leg}     // public live results; changed only together with a vote
   busId, leg, counts: { email: n }, dj?, djName?   // dj/djName set by a teacher
 ```
@@ -98,7 +101,8 @@ trips/{tripId}/tallies/{busId_leg}     // public live results; changed only toge
   when a layout is edited; the seat id a student holds does not.
 - DJ voting: per bus, one DJ for the way there (leg `out`) and a different one for the way home
   (`back`). Students seated on the bus vote for another student on that bus; teachers open/close
-  voting per leg in Teacher tools → DJ voting, then tap Make DJ. The rules check each vote against
+  voting per leg in Teacher tools → DJ voting. Only students who tapped "I want to be DJ" (for the
+  bus they're on) are on the voting list, then tap Make DJ. The rules check each vote against
   the voter's and candidate's seat docs and that the tally changed by exactly that vote.
   A vote only counts while the voter sits on that bus: when they change buses, give up their seat,
   or a teacher clears it, their own app withdraws the vote (rules allow this only once they're off
@@ -114,5 +118,4 @@ trips/{tripId}/tallies/{busId_leg}     // public live results; changed only toge
 ## Open questions
 
 - Real bus layout: seats per bus, rows, and whether there are back-row bench seats.
-- Should students see who is sitting in taken seats? Right now only teachers see names.
 - Should each trip use a pre-loaded roster of students?

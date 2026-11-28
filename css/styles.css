@@ -584,3 +584,6 @@ body.editing { overflow: hidden; }
 .dj-admin-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .dj-admin-row > span:first-child { display: grid; }
 .dj-admin .admin-actions { margin: 0; }
+
+.dj-joined { margin: 0; font-weight: 600; color: var(--heading); }
+.tile.taken:not(:disabled) { cursor: pointer; }

@@ -25,6 +25,7 @@ const seatRef = (tripId, seatKey) => doc(seatsCol(tripId), seatKey);
 const studentRef = (tripId, email) => doc(studentsCol(tripId), email);
 const talliesCol = (tripId) => collection(db, 'trips', tripId, 'tallies');
 const tallyRef = (tripId, busId, leg) => doc(talliesCol(tripId), `${busId}_${leg}`);
+const candidatesCol = (tripId) => collection(db, 'trips', tripId, 'djCandidates');
 const voteRef = (tripId, leg, email) => doc(db, 'trips', tripId, 'votes', `${leg}_${email}`);
 const LEGS = ['out', 'back'];
 
@@ -103,7 +104,7 @@ export async function deleteTrip(tripId) {
   (await getDocs(studentsCol(tripId))).forEach((d) => {
     LEGS.forEach((leg) => batch.delete(voteRef(tripId, leg, d.id)));
   });
-  for (const col of [seatsCol, studentsCol, busesCol, talliesCol]) {
+  for (const col of [seatsCol, studentsCol, busesCol, talliesCol, candidatesCol]) {
     (await getDocs(col(tripId))).forEach((d) => batch.delete(d.ref));
   }
   batch.delete(tripRef(tripId));
@@ -225,6 +226,22 @@ export async function clearSeat(tripId, seatKey) {
 // Each student's vote is a private doc (votes/{leg}_{email}) that only they can read.
 // tallies/{busId}_{leg} = { busId, leg, counts: { email: votes }, dj?, djName? } is public: the live
 // results. A vote and its tally change are written together, and the rules check they match.
+
+// cb({ email: { busId } }): students who asked to be DJ.
+export function watchDjCandidates(tripId, cb) {
+  return onSnapshot(candidatesCol(tripId), (snap) => {
+    const out = {};
+    snap.forEach((d) => { out[d.id] = d.data(); });
+    cb(out);
+  }, logError('watchDjCandidates'));
+}
+
+// busId = the bus they're on (join the list), or null (leave it).
+export async function setDjCandidate(tripId, email, busId) {
+  const ref = doc(candidatesCol(tripId), email);
+  if (busId) await setDoc(ref, { busId });
+  else await deleteDoc(ref);
+}
 
 export function watchTallies(tripId, cb) {
   return onSnapshot(talliesCol(tripId), (snap) => {

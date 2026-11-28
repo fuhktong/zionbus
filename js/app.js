@@ -247,7 +247,7 @@ store.onAuth(async (user) => {
   Object.assign(state, {
     user: null, admin: false, super: false, trips: [], admins: [], designs: [], designsLoaded: false,
     trip: null, tripLoaded: false, buses: [], busesLoaded: false, seats: {}, busId: null, busPicked: false, selected: null,
-    tallies: {}, myVotes: { out: null, back: null }, seatsLoaded: false,
+    tallies: {}, myVotes: { out: null, back: null }, seatsLoaded: false, djCandidates: {},
   });
 
   if (!user) return showLogin();
@@ -327,6 +327,10 @@ function startTripView() {
   unsubscribers.push(store.watchBuses(TRIP_ID, (buses) => {
     state.busesLoaded = true;
     state.buses = buses.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
+    render();
+  }));
+  unsubscribers.push(store.watchDjCandidates(TRIP_ID, (candidates) => {
+    state.djCandidates = candidates;
     render();
   }));
   unsubscribers.push(store.watchTallies(TRIP_ID, (tallies) => {
@@ -571,12 +575,13 @@ function renderSeatMap() {
           label = `Seat ${name}, your seat`;
         } else if (taken) {
           cls = 'taken';
-          label = admin ? `Seat ${name}, ${taken.studentName}` : `Seat ${name}, taken`;
+          label = `Seat ${name}, ${taken.studentName}`;
         } else if (key === selected) {
           cls = 'selected';
           label = `Seat ${name}, selected`;
         }
-        const disabled = !trip.isOpen || state.busy || (taken && key !== mine);
+        // Taken seats stay tappable so anyone can see who sits there.
+        const disabled = !(taken && key !== mine) && (!trip.isOpen || state.busy);
         html += `<button type="button" class="${shape} ${cls}" data-seat="${escapeHtml(key)}"
           title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${disabled ? 'disabled' : ''}>
           <span class="tile-text">${escapeHtml(name)}</span></button>`;
@@ -681,9 +686,16 @@ function renderDj() {
   $('#dj-bus').textContent = state.buses.length > 1 ? `· ${bus.name}` : '';
   const mine = mySeatKey();
   const onThisBus = !!mine && state.seats[mine].busId === bus.id;
+  // Only students on this bus who asked to be DJ are on the voting list.
   const riders = Object.entries(state.seats)
-    .filter(([, s]) => s.busId === bus.id)
+    .filter(([, s]) => s.busId === bus.id && state.djCandidates[s.studentEmail]?.busId === bus.id)
     .map(([key, s]) => ({ key, email: s.studentEmail, name: s.studentName }));
+  const listed = state.djCandidates[state.user.email]?.busId === bus.id;
+  $('#dj-join').innerHTML = onThisBus
+    ? (listed
+      ? `<p class="dj-joined">You’re on the DJ list. <button type="button" class="link-button" data-dj-join="leave" ${state.busy ? 'disabled' : ''}>Take me off</button></p>`
+      : `<button type="button" class="primary" data-dj-join="join" ${state.busy ? 'disabled' : ''}>🎧 I want to be DJ</button>`)
+    : '';
   $('#dj-legs').innerHTML = LEGS.map((leg) => djLegHtml(leg, bus, riders, onThisBus)).join('');
 }
 
@@ -743,7 +755,7 @@ function djLegHtml(leg, bus, riders, onThisBus) {
       <h3>${leg.name}</h3>
       ${status}
       ${note ? `<p class="hint">${note.trim()}</p>` : ''}
-      ${showList ? (rows ? `<ul class="dj-list">${rows}</ul>` : '<p class="muted">No students on this bus yet.</p>') : ''}
+      ${showList ? (rows ? `<ul class="dj-list">${rows}</ul>` : '<p class="muted">No one on this bus has asked to be DJ yet.</p>') : ''}
     </div>`;
 }
 
@@ -895,6 +907,7 @@ $('#seat-map').addEventListener('click', (e) => {
   if (!btn || btn.disabled) return;
   const key = btn.dataset.seat;
   if (key === mySeatKey()) return;
+  if (state.seats[key]) return toast(`Seat ${seatName(key)}: ${state.seats[key].studentName}`);
   state.selected = state.selected === key ? null : key;
   render();
 });
@@ -954,6 +967,18 @@ $('#dj-legs').addEventListener('click', (e) => {
   }
 });
 
+$('#dj-join').addEventListener('click', (e) => {
+  const action = e.target.closest('[data-dj-join]')?.dataset.djJoin;
+  if (!action) return;
+  const key = mySeatKey();
+  if (!key) return;
+  const join = action === 'join';
+  run(async () => {
+    await store.setDjCandidate(TRIP_ID, state.user.email, join ? state.seats[key].busId : null);
+    toast(join ? 'You’re on the DJ list. Good luck!' : 'You’re off the DJ list.');
+  });
+});
+
 $('#dj-admin').addEventListener('click', (e) => {
   const btn = e.target.closest('button');
   if (!btn) return;
@@ -984,7 +1009,8 @@ $('#roster').addEventListener('click', (e) => {
 
 $('#bus-list').addEventListener('change', (e) => {
   const busId = e.target.dataset.applyDesign;
-  const design = busId && state.designs.find((d) => d.id === e.target.value);
+  if (!busId) return; // only the "Switch to a saved design" menus (not the name box)
+  const design = state.designs.find((d) => d.id === e.target.value);
   e.target.value = '';
   if (!design) return;
   const bus = findBus(busId);
