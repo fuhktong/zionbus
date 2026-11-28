@@ -595,3 +595,31 @@ body.editing { overflow: hidden; }
 }
 .student-view-banner[hidden] { display: none; }
 .student-view-banner button { padding: 6px 12px; font-size: 0.85rem; background: #fff; color: #163269; border-color: #163269; }
+
+/* ---- Header menu: inline on desktop, ☰ dropdown on phones ---- */
+.topbar { position: relative; }
+.menu-toggle { display: none; }
+.user-menu { display: inline; }
+
+@media (max-width: 640px) {
+  .menu-toggle {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; padding: 0; font-size: 1.4rem; line-height: 1;
+    color: #ffffff; background: transparent; border: 2px solid rgba(255, 255, 255, 0.5); border-radius: 8px;
+  }
+  .menu-toggle:hover, .menu-toggle[aria-expanded="true"] { border-color: var(--gold); color: var(--gold); }
+  .user-menu {
+    display: none; position: absolute; z-index: 20; top: 100%; right: 8px;
+    min-width: 220px; max-width: calc(100vw - 16px); margin-top: 4px; padding: 8px 0;
+    flex-direction: column; text-align: left;
+    background: var(--navy); border: 2px solid var(--gold); border-radius: 10px; box-shadow: var(--shadow);
+  }
+  .user-menu.open { display: flex; }
+  .user-menu #user-email { padding: 8px 16px 10px; font-size: 0.85rem; color: #dbe3f2;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.2); margin-bottom: 4px; }
+  .user-menu .link-button, .user-box .user-menu a.link-button {
+    display: block; width: 100%; padding: 12px 16px; text-align: left; text-decoration: none; font-weight: 600; font-size: 1rem;
+  }
+  .user-menu .link-button[hidden] { display: none; }
+  .user-menu .link-button:hover { background: rgba(255, 255, 255, 0.08); }
+}

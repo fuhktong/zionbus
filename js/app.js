@@ -276,6 +276,17 @@ store.onAuth(async (user) => {
   else startHome();
 });
 
+// Phone header menu (the ☰ button is hidden on wider screens by CSS).
+function setMenu(open) {
+  $('#user-menu').classList.toggle('open', open);
+  $('#menu-toggle').setAttribute('aria-expanded', String(open));
+  $('#menu-toggle').textContent = open ? '✕' : '☰';
+}
+$('#menu-toggle').addEventListener('click', () => setMenu(!$('#user-menu').classList.contains('open')));
+$('#user-menu').addEventListener('click', (e) => { if (e.target.closest('a, button')) setMenu(false); });
+document.addEventListener('click', (e) => { if (!e.target.closest('#user-box')) setMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
+
 const STUDENT_VIEW_KEY = 'zionbus-student-view';
 function studentView() {
   try { return sessionStorage.getItem(STUDENT_VIEW_KEY) === '1'; } catch { return false; }
@@ -1167,7 +1178,7 @@ window.addEventListener('resize', placeEditor);
 // Leaving through the header with unsaved layout changes asks first.
 document.querySelector('.topbar').addEventListener('click', (e) => {
   const ed = state.editor;
-  if (!ed?.dirty || !e.target.closest('a, button')) return;
+  if (!ed?.dirty || !e.target.closest('a, button') || e.target.closest('#menu-toggle')) return;
   if (!confirm('Leave without saving your layout changes?')) {
     e.preventDefault();
     e.stopImmediatePropagation();

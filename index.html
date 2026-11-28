@@ -24,10 +24,15 @@
       <span class="brand-text">ZionBus<small>Zion International School of Phnom Penh</small></span>
     </a>
     <div id="user-box" class="user-box" hidden>
-      <span id="user-email"></span>
-      <button id="student-view-on" class="link-button" type="button" hidden>View as student</button>
-      <a id="settings-link" class="link-button" href="./?settings" hidden>Settings</a>
-      <button id="sign-out" class="link-button" type="button">Sign out</button>
+      <!-- Phones: these links fold into a menu behind the ☰ button. Desktop: shown inline. -->
+      <button id="menu-toggle" class="menu-toggle" type="button" aria-expanded="false" aria-controls="user-menu"
+        aria-label="Menu">☰</button>
+      <div id="user-menu" class="user-menu">
+        <span id="user-email"></span>
+        <button id="student-view-on" class="link-button" type="button" hidden>View as student</button>
+        <a id="settings-link" class="link-button" href="./?settings" hidden>Settings</a>
+        <button id="sign-out" class="link-button" type="button">Sign out</button>
+      </div>
     </div>
   </header>
   <div id="student-view-banner" class="student-view-banner" hidden>
