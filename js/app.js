@@ -258,8 +258,13 @@ store.onAuth(async (user) => {
 
   state.user = user;
   const role = await store.getRole(user);
-  state.admin = role.admin;
-  state.super = role.super;
+  // "View as student": teachers can hide their tools to see what students see (screen only;
+  // the security rules still treat them as a teacher).
+  const asStudent = role.admin && studentView();
+  state.admin = role.admin && !asStudent;
+  state.super = role.super && !asStudent;
+  $('#student-view-on').hidden = !state.admin;
+  $('#student-view-banner').hidden = !asStudent;
 
   $('#login').hidden = true;
   $('#user-box').hidden = false;
@@ -270,6 +275,22 @@ store.onAuth(async (user) => {
   else if (SETTINGS) startSettings();
   else startHome();
 });
+
+const STUDENT_VIEW_KEY = 'zionbus-student-view';
+function studentView() {
+  try { return sessionStorage.getItem(STUDENT_VIEW_KEY) === '1'; } catch { return false; }
+}
+function setStudentView(on) {
+  try {
+    if (on) sessionStorage.setItem(STUDENT_VIEW_KEY, '1');
+    else sessionStorage.removeItem(STUDENT_VIEW_KEY);
+  } catch { /* private mode: the reload below just shows the normal view */ }
+  // Settings is teachers-only, so student view starts from the home page.
+  if (on && SETTINGS) location.href = homeUrl();
+  else location.reload();
+}
+$('#student-view-on').addEventListener('click', () => setStudentView(true));
+$('#student-view-off').addEventListener('click', () => setStudentView(false));
 
 function watchDesigns() {
   unsubscribers.push(store.watchDesigns((designs) => {

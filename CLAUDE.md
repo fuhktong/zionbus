@@ -109,6 +109,9 @@ trips/{tripId}/tallies/{busId_leg}     // public live results; changed only toge
   that bus, and only with the matching tally drop). Known gap: this happens the next time that
   student has the trip open.
 - School: Zion International School of Phnom Penh (always the full name). Google Workspace, email domain **`@zispp.org`**.
+- **View as student**: teachers get a "View as student" link in the header. It hides Teacher tools
+  and Settings (screen only, saved per browser tab in sessionStorage) and shows a gold banner with
+  "Back to teacher view". The security rules still treat them as a teacher.
 - **Demo mode**: while `firebaseConfig.apiKey` in `js/config.js` is empty, or when the URL has
   `?demo`, the app uses
   `js/store-demo.js` (browser localStorage) instead of Firebase. Both stores export the same

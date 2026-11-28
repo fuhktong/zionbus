@@ -25,10 +25,15 @@
     </a>
     <div id="user-box" class="user-box" hidden>
       <span id="user-email"></span>
+      <button id="student-view-on" class="link-button" type="button" hidden>View as student</button>
       <a id="settings-link" class="link-button" href="./?settings" hidden>Settings</a>
       <button id="sign-out" class="link-button" type="button">Sign out</button>
     </div>
   </header>
+  <div id="student-view-banner" class="student-view-banner" hidden>
+    <span>👀 You’re viewing as a student. Teacher tools are hidden, but you’re still signed in as yourself.</span>
+    <button id="student-view-off" type="button">Back to teacher view</button>
+  </div>
 
   <main>
     <section id="login" class="card login" hidden>
