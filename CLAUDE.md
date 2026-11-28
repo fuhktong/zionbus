@@ -36,10 +36,14 @@ admins/{email}                         // teachers. The master admin has super: 
 trips/{tripId}                         // tripId = slug + random suffix, e.g. "zoo-visit-x7k2"
   name, date, isOpen (bool), createdBy, createdAt
 
-trips/{tripId}/buses/{busId}
-  name, rows, seatsPerRow, order
+trips/{tripId}/buses/{busId}            // layout format: see js/layout.js
+  name, order,
+  layout: { rows, cols, cells: [{ id, r, c, type, rot, label? }] },  // grid; type = seat|teacher|driver|door|label
+  seatIds,                             // ids of student-pickable cells; the rules check claims against it
+  staff: { cellId: teacherName }       // who sits in each teacher seat
+  // (older buses have only rows + seatsPerRow; layoutOf() converts them)
 
-trips/{tripId}/seats/{busId_seat}      // e.g. "aB3xY9_5C"; one doc per taken seat
+trips/{tripId}/seats/{busId_seat}      // e.g. "aB3xY9_5C"; seat = the cell id (stable when moved)
   busId, seat, studentEmail, studentName, takenAt
 
 trips/{tripId}/students/{email}        // one doc per student = one seat per student per trip
@@ -73,7 +77,13 @@ trips/{tripId}/students/{email}        // one doc per student = one seat per stu
 - **Draft** being built to present to a manager. Live at https://fuhktong.github.io/zionbus/
   (GitHub Pages) with Firebase project `zionbus-a56e3`.
 - Home page lists trips; teachers create trips there. Each trip has one or more buses; a new
-  bus defaults to 10 rows × 4 (aisle in the middle), editable per bus in Teacher tools → Buses.
+  bus starts as 10 rows × 4 (aisle in the middle). Teachers customize it in Teacher tools → Buses →
+  Edit layout: a tap-based grid editor to place, move, rotate (backrest bar shows facing), and label
+  student seats, teacher seats (students can't pick them), driver, door, and text labels.
+- Seat names like "5C" are automatic from position (custom labels override), so they can change
+  when a layout is edited; the seat id a student holds does not.
+- Next planned: DJ voting per bus (outbound and return, different students), secret ballot with
+  live results.
 - School: Google Workspace, email domain **`@zispp.org`**.
 - **Demo mode**: while `firebaseConfig.apiKey` in `js/config.js` is empty, or when the URL has
   `?demo`, the app uses

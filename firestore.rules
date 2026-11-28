@@ -43,6 +43,15 @@ service cloud.firestore {
       return /databases/$(database)/documents/trips/$(tripId)/buses/$(busId);
     }
 
+    // A student may only pick a seat in the bus's seatIds list (student seats, not teacher or
+    // driver seats). Buses saved before the layout editor have no seatIds and use "1A"-style names.
+    function isStudentSeat(tripId, busId, seat) {
+      let bus = get(busPath(tripId, busId)).data;
+      return ('seatIds' in bus)
+        ? seat in bus.seatIds
+        : seat.matches('[1-9][0-9]?[A-F]');
+    }
+
     // admins/{email}: teachers. Only the master admin can add or remove them, and
     // nobody can make an account a master admin from the app.
     match /admins/{email} {
@@ -59,7 +68,7 @@ service cloud.firestore {
       allow read: if isSchoolUser();
       allow write: if isAdmin();
 
-      // buses/{busId} = { name, rows, seatsPerRow, order }
+      // buses/{busId} = { name, order, layout, seatIds, staff } (see js/layout.js)
       match /buses/{busId} {
         allow read: if isSchoolUser();
         allow write: if isAdmin();
@@ -75,9 +84,9 @@ service cloud.firestore {
           && tripIsOpen(tripId)
           && request.resource.data.keys().hasOnly(['busId', 'seat', 'studentEmail', 'studentName', 'takenAt'])
           && request.resource.data.studentEmail == myEmail()
-          && request.resource.data.seat.matches('[1-9][0-9]?[A-F]')
           && seatKey == request.resource.data.busId + '_' + request.resource.data.seat
           && exists(busPath(tripId, request.resource.data.busId))
+          && isStudentSeat(tripId, request.resource.data.busId, request.resource.data.seat)
           // The student's record must point at this seat after the write...
           && getAfter(studentPath(tripId)).data.seatKey == seatKey
           // ...and their previous seat (if any) must be freed in the same write.

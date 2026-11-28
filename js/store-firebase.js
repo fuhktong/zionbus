@@ -6,8 +6,8 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut, onAuthStateChanged,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
-  getFirestore, doc, collection, getDoc, getDocs, setDoc, addDoc, deleteDoc, onSnapshot,
-  runTransaction, writeBatch, query, where,
+  getFirestore, doc, collection, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot,
+  runTransaction, writeBatch, query, where, deleteField,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig, SCHOOL_DOMAIN } from './config.js';
 
@@ -109,6 +109,25 @@ export function watchBuses(tripId, cb) {
 export async function saveBus(tripId, busId, data) {
   if (busId) await setDoc(doc(busesCol(tripId), busId), data, { merge: true });
   else await addDoc(busesCol(tripId), data);
+}
+
+// Replaces a bus's layout. `clear` lists the taken seats ({ key, email }) that no longer exist
+// as student seats, and frees them in the same write.
+export async function saveBusLayout(tripId, busId, { layout, seatIds, staff }, clear) {
+  const batch = writeBatch(db);
+  batch.update(doc(busesCol(tripId), busId), {
+    layout, seatIds, staff, rows: deleteField(), seatsPerRow: deleteField(),
+  });
+  for (const { key, email } of clear) {
+    batch.delete(seatRef(tripId, key));
+    batch.delete(studentRef(tripId, email));
+  }
+  await batch.commit();
+}
+
+// Names the teacher sitting in a teacher seat. An empty name clears it.
+export async function setStaffName(tripId, busId, cellId, name) {
+  await updateDoc(doc(busesCol(tripId), busId), { [`staff.${cellId}`]: name || deleteField() });
 }
 
 // Removes a bus and frees every seat on it.

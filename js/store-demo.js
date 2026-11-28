@@ -2,13 +2,14 @@
 // without a Firebase project. Same exports as store-firebase.js.
 // Each browser tab signs in separately, and tabs sync live, so two tabs can act as two students.
 
-import { SCHOOL_DOMAIN, DEFAULT_BUS, DEMO_SUPER_ADMIN } from './config.js';
+import { SCHOOL_DOMAIN, DEMO_SUPER_ADMIN } from './config.js';
+import { standardLayout, sideFacingLayout, busDataFor } from './layout.js';
 
-const DATA_KEY = 'zionbus-demo-v2';
+const DATA_KEY = 'zionbus-demo-v3';
 const USER_KEY = 'zionbus-demo-user';
 
 const SAMPLE_STUDENTS = [
-  ['bus1', '1A', 'Ava Martin'], ['bus1', '1B', 'Liam Chen'], ['bus1', '2C', 'Sofia Garcia'],
+  ['bus1', '2A', 'Ava Martin'], ['bus1', '2B', 'Liam Chen'], ['bus1', '2C', 'Sofia Garcia'],
   ['bus1', '3A', 'Mia Johnson'], ['bus1', '4C', 'Ethan Brown'], ['bus1', '6B', 'Emma Lee'],
   ['bus1', '9A', 'Isabella Lopez'], ['bus2', '1C', 'Noah Kim'], ['bus2', '2A', 'Chloe Davis'],
   ['bus2', '3D', 'Lucas Wilson'], ['bus2', '5B', 'Mason Clark'], ['bus2', '7C', 'Oliver Young'],
@@ -35,14 +36,19 @@ function seed() {
   for (const [busId, seat, name] of SAMPLE_STUDENTS) {
     seats[`${busId}_${seat}`] = { busId, seat, studentEmail: emailFor(name), studentName: name, takenAt: 0 };
   }
+  // Bus 1 has side seats at the back and two teacher seats in the front row.
+  const bus1 = sideFacingLayout(8, 3);
+  for (const cell of bus1.cells) {
+    if (cell.id === '1A' || cell.id === '1B') cell.type = 'teacher';
+  }
   return {
     admins: { [DEMO_SUPER_ADMIN]: { super: true }, [`ms.lee@${SCHOOL_DOMAIN}`]: {} },
     trips: {
       'science-museum-demo': {
         trip: { name: 'Science Museum (demo)', date: in2Weeks, isOpen: true },
         buses: {
-          bus1: { name: 'Bus 1', ...DEFAULT_BUS, order: 1 },
-          bus2: { name: 'Bus 2', rows: 8, seatsPerRow: 4, order: 2 },
+          bus1: { name: 'Bus 1', ...busDataFor(bus1), staff: { '1A': 'Ms. Lee' }, order: 1 },
+          bus2: { name: 'Bus 2', ...busDataFor(standardLayout(8, 4)), order: 2 },
         },
         seats,
       },
@@ -174,6 +180,26 @@ export async function saveBus(tripId, busId, data) {
   save(all);
 }
 
+export async function saveBusLayout(tripId, busId, { layout, seatIds, staff }, clear) {
+  const all = load();
+  const t = getTrip(all, tripId);
+  if (!t.buses[busId]) throw new Error('That bus no longer exists.');
+  const { rows, seatsPerRow, ...rest } = t.buses[busId];
+  t.buses[busId] = { ...rest, layout, seatIds, staff };
+  for (const { key } of clear) delete t.seats[key];
+  save(all);
+}
+
+export async function setStaffName(tripId, busId, cellId, name) {
+  const all = load();
+  const bus = getTrip(all, tripId).buses[busId];
+  if (!bus) throw new Error('That bus no longer exists.');
+  bus.staff = { ...bus.staff };
+  if (name) bus.staff[cellId] = name;
+  else delete bus.staff[cellId];
+  save(all);
+}
+
 export async function deleteBus(tripId, busId) {
   const all = load();
   const t = getTrip(all, tripId);
@@ -193,7 +219,9 @@ export async function claimSeat(tripId, busId, seat, user) {
   const t = getTrip(all, tripId);
   const seatKey = `${busId}_${seat}`;
   if (!t.trip.isOpen) throw new Error('Seat selection is closed.');
-  if (!t.buses[busId]) throw new Error('That bus no longer exists.');
+  const bus = t.buses[busId];
+  if (!bus) throw new Error('That bus no longer exists.');
+  if (bus.seatIds && !bus.seatIds.includes(seat)) throw new Error('That seat isn’t available to students.');
   const taken = t.seats[seatKey];
   if (taken && taken.studentEmail !== user.email) throw new Error('Sorry, that seat was just taken.');
   for (const [key, s] of Object.entries(t.seats)) {

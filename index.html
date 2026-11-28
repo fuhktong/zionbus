@@ -85,15 +85,15 @@
           <li><span class="swatch taken"></span>Taken</li>
           <li><span class="swatch mine"></span>Your seat</li>
           <li><span class="swatch selected"></span>Selected</li>
+          <li><span class="swatch teacher"></span>Teacher</li>
         </ul>
 
         <div class="bus">
           <div class="bus-front">
-            <span class="driver">Driver</span>
+            <span>Front</span>
             <span id="bus-name" class="bus-label"></span>
-            <span class="door">Door</span>
           </div>
-          <div id="seat-map" class="seat-map"></div>
+          <div id="seat-map" class="seat-map layout-grid"></div>
           <div class="bus-back">Back of bus</div>
         </div>
       </div>
@@ -131,6 +131,53 @@
       </section>
     </section>
   </main>
+
+  <!-- Bus layout editor (teachers), opened from Teacher tools → Buses -->
+  <section id="layout-editor" class="editor" hidden aria-labelledby="editor-title">
+    <div class="editor-inner">
+      <div class="editor-head">
+        <h2 id="editor-title">Layout: <span id="editor-bus-name"></span></h2>
+        <div class="action-buttons">
+          <button id="editor-cancel" type="button">Cancel</button>
+          <button id="editor-save" type="button" class="primary">Save layout</button>
+        </div>
+      </div>
+
+      <div id="editor-tools" class="tool-bar" role="toolbar" aria-label="Layout tools"></div>
+      <p id="editor-hint" class="hint"></p>
+
+      <div class="editor-main">
+        <div class="bus editor-bus">
+          <div class="bus-front"><span>Front</span></div>
+          <div id="editor-grid" class="layout-grid"></div>
+          <div class="bus-back">Back of bus</div>
+        </div>
+        <div id="editor-inspector" class="card inspector stack"></div>
+      </div>
+
+      <div id="editor-foot" class="editor-foot">
+        <p id="editor-summary" class="muted"></p>
+        <div class="stepper">Rows
+          <button type="button" data-ed="rows-" aria-label="Remove last row">−</button>
+          <span id="editor-rows"></span>
+          <button type="button" data-ed="rows+" aria-label="Add row at back">+</button>
+        </div>
+        <div class="stepper">Columns
+          <button type="button" data-ed="cols-" aria-label="Remove last column">−</button>
+          <span id="editor-cols"></span>
+          <button type="button" data-ed="cols+" aria-label="Add column on right">+</button>
+        </div>
+        <div class="templates">
+          <span class="muted">Start over from:</span>
+          <button type="button" data-ed="standard">Standard 2 + 2</button>
+          <button type="button" data-ed="side">2 + 2 with side seats at back</button>
+          <button type="button" data-ed="clear">Empty bus</button>
+        </div>
+        <p class="hint">The bar on each seat is its backrest, so it shows which way the seat faces.
+          Students keep their seat when you move or rotate it.</p>
+      </div>
+    </div>
+  </section>
 
   <div id="action-bar" class="action-bar" hidden>
     <span id="action-text"></span>
