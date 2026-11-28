@@ -280,7 +280,6 @@ store.onAuth(async (user) => {
 function setMenu(open) {
   $('#user-menu').classList.toggle('open', open);
   $('#menu-toggle').setAttribute('aria-expanded', String(open));
-  $('#menu-toggle').textContent = open ? '✕' : '☰';
 }
 $('#menu-toggle').addEventListener('click', () => setMenu(!$('#user-menu').classList.contains('open')));
 $('#user-menu').addEventListener('click', (e) => { if (e.target.closest('a, button')) setMenu(false); });

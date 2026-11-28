@@ -147,9 +147,10 @@ input, select {
   border-bottom: 4px solid var(--gold);
   box-shadow: var(--shadow);
 }
-.brand { display: flex; align-items: center; gap: 10px; color: #ffffff; text-decoration: none; }
+.topbar > .user-box { flex-shrink: 0; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; color: #ffffff; text-decoration: none; }
 .brand-seal { width: 40px; height: 40px; border-radius: 50%; background: #ffffff; padding: 2px; flex-shrink: 0; }
-.brand-text { display: grid; font-weight: 700; font-size: 1.2rem; line-height: 1.1; }
+.brand-text { display: grid; min-width: 0; font-weight: 700; font-size: 1.2rem; line-height: 1.1; }
 .brand-text small { font-weight: 500; font-size: 0.68rem; color: var(--gold); letter-spacing: 0.02em; }
 .topbar .user-box { color: #dbe3f2; }
 .topbar .link-button { color: #ffffff; }
@@ -602,12 +603,25 @@ body.editing { overflow: hidden; }
 .user-menu { display: inline; }
 
 @media (max-width: 640px) {
+  .topbar > .user-box { display: flex; align-items: center; }
   .menu-toggle {
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 44px; height: 44px; padding: 0; font-size: 1.4rem; line-height: 1;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    width: 44px; height: 44px; padding: 0;
     color: #ffffff; background: transparent; border: 2px solid rgba(255, 255, 255, 0.5); border-radius: 8px;
   }
-  .menu-toggle:hover, .menu-toggle[aria-expanded="true"] { border-color: var(--gold); color: var(--gold); }
+  .menu-toggle:hover, .menu-toggle[aria-expanded="true"] { border-color: var(--gold); color: var(--gold); background: transparent; }
+  /* Three bars drawn in CSS (a ☰ text glyph sits off-centre in some fonts); they turn into an X when open. */
+  .menu-bars, .menu-bars::before, .menu-bars::after {
+    display: block; width: 20px; height: 2px; border-radius: 1px; background: currentColor;
+    transition: transform 0.15s ease, background-color 0.15s ease;
+  }
+  .menu-bars { position: relative; }
+  .menu-bars::before, .menu-bars::after { content: ''; position: absolute; left: 0; }
+  .menu-bars::before { top: -6px; }
+  .menu-bars::after { top: 6px; }
+  .menu-toggle[aria-expanded="true"] .menu-bars { background-color: transparent; }
+  .menu-toggle[aria-expanded="true"] .menu-bars::before { transform: translateY(6px) rotate(45deg); }
+  .menu-toggle[aria-expanded="true"] .menu-bars::after { transform: translateY(-6px) rotate(-45deg); }
   .user-menu {
     display: none; position: absolute; z-index: 20; top: 100%; right: 8px;
     min-width: 220px; max-width: calc(100vw - 16px); margin-top: 4px; padding: 8px 0;
@@ -623,3 +637,6 @@ body.editing { overflow: hidden; }
   .user-menu .link-button[hidden] { display: none; }
   .user-menu .link-button:hover { background: rgba(255, 255, 255, 0.08); }
 }
+
+/* Safety net: nothing should ever make the page scroll sideways on a phone. */
+html, body { overflow-x: clip; }
